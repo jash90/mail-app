@@ -18,7 +18,8 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     ".expo/types/**/*.ts",
-    "expo-env.d.ts"
+    "expo-env.d.ts",
+    "uniwind-types.d.ts"
   ],
   "exclude": [
     "landing",
