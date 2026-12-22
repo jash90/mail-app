@@ -1,6 +1,8 @@
 import type { EmailThread, CursorPagination } from '@/src/shared/types';
 import type { GmailThread } from '../types';
-import { GMAIL_API } from '@/src/shared/config/constants';
+import { GMAIL_API, RATE_LIMIT } from '@/src/shared/config/constants';
+import { chunk } from '@/src/shared/services/chunk';
+import { delay } from '@/src/shared/services/rateLimiter';
 import { apiRequestRaw, gmailRequest } from '../services/api';
 import { parseMultipartResponseWithStatus } from '../helpers';
 import {
@@ -15,26 +17,23 @@ import { mapGmailThreadToEmailThread } from './transform';
 const THREAD_METADATA_PARAMS =
   'format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date&metadataHeaders=List-Id&metadataHeaders=List-Unsubscribe&metadataHeaders=Auto-Submitted';
 
-/**
- * Fetch multiple threads in a single batch HTTP request.
- * Gmail Batch API supports up to 100 requests per batch.
- */
-export const batchGetThreads = async (
+/** Gmail runs the parts of a batch in parallel, so large batches hit its limit. */
+const BATCH_SIZE = 25;
+const MAX_PART_RETRIES = 3;
+
+const isGone = (status: number) => status === 404 || status === 410;
+const isTemporary = (status: number) =>
+  status === 429 || status === 403 || status >= 500;
+
+/** Fetch and save one batch. Returns the threads and the IDs worth retrying. */
+const fetchThreadBatch = async (
   accountId: string,
   threadIds: string[],
-): Promise<EmailThread[]> => {
-  if (threadIds.length === 0) return [];
-
-  // Skip threads updated within last 24h
-  const staleIds = filterStaleProviderThreadIds(accountId, threadIds);
-  if (staleIds.length === 0) {
-    return [];
-  }
-
+): Promise<{ threads: EmailThread[]; retryIds: string[] }> => {
   const boundary = `batch_${Date.now()}`;
 
   const body =
-    staleIds
+    threadIds
       .map(
         (id) =>
           `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <${id}>\r\n\r\n` +
@@ -61,34 +60,74 @@ export const batchGetThreads = async (
   );
 
   const successThreads: GmailThread[] = [];
+  const retryIds: string[] = [];
   for (const part of allParts) {
     if (part.status >= 200 && part.status < 300 && part.body) {
       successThreads.push(part.body as GmailThread);
-    } else if (part.contentId) {
-      console.warn(
-        `[Gmail] Failed to fetch thread ${part.contentId}: HTTP ${part.status} — removing from local DB`,
-        part.body,
-      );
+    } else if (!part.contentId) {
+      continue;
+    } else if (isGone(part.status)) {
       try {
         deleteThreadDb(`${accountId}_${part.contentId}`);
       } catch (e) {
         console.error('[batchGetThreads] Failed to delete thread:', e);
       }
+    } else if (isTemporary(part.status)) {
+      retryIds.push(part.contentId);
+    } else {
+      console.warn(
+        `[Gmail] Failed to fetch thread ${part.contentId}: HTTP ${part.status}`,
+      );
     }
   }
 
-  const mapped = successThreads
+  const threads = successThreads
     .map((thread) => mapGmailThreadToEmailThread(accountId, thread))
     .filter((t): t is EmailThread => t !== null);
 
   // Persist to SQLite
   try {
-    upsertThreads(mapped);
+    upsertThreads(threads);
   } catch (e) {
     console.error('[batchGetThreads] DB upsert failed:', e);
   }
 
-  return mapped;
+  return { threads, retryIds };
+};
+
+/**
+ * Fetch multiple threads through the Gmail Batch API.
+ * Threads that fail temporarily are retried and never removed locally.
+ */
+export const batchGetThreads = async (
+  accountId: string,
+  threadIds: string[],
+): Promise<EmailThread[]> => {
+  if (threadIds.length === 0) return [];
+
+  // Skip threads updated within last 24h
+  let pending = filterStaleProviderThreadIds(accountId, threadIds);
+  const fetched: EmailThread[] = [];
+
+  for (let attempt = 0; attempt <= MAX_PART_RETRIES; attempt++) {
+    if (pending.length === 0) return fetched;
+    if (attempt > 0) await delay(RATE_LIMIT.baseDelayMs * 2 ** (attempt - 1));
+
+    const retryIds: string[] = [];
+    for (const ids of chunk(pending, BATCH_SIZE)) {
+      const batch = await fetchThreadBatch(accountId, ids);
+      fetched.push(...batch.threads);
+      retryIds.push(...batch.retryIds);
+    }
+    pending = retryIds;
+  }
+
+  if (pending.length > 0) {
+    console.warn(
+      `[Gmail] ${pending.length} threads still unavailable after ${MAX_PART_RETRIES} retries, keeping local copies`,
+    );
+  }
+  return fetched;
 };
 
 export const listThreads = async (
