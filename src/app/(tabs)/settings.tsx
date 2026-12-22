@@ -3,7 +3,7 @@ import { LocalModelManager, TOKEN_TRACKING_ENABLED } from '@/src/features/ai';
 import { clearTokenCache } from '@/src/features/gmail';
 import { TTSService } from '@/src/features/tts';
 import { analytics } from '@/src/shared/services/analytics';
-import { expoDb } from '@/src/shared/db/client';
+import { clearLocalData } from '@/src/shared/db/repositories/localData';
 import { queryClient } from '@/src/shared/services/queryClient';
 import { Sentry } from '@/src/shared/services/sentry';
 import {
@@ -22,33 +22,6 @@ import {
   ScrollView,
 } from 'react-native';
 
-/** Destructive — clears all local database tables. Used only on logout/delete. */
-function clearAllData() {
-  try {
-    expoDb.execSync('PRAGMA foreign_keys = OFF');
-    expoDb.execSync(`
-      BEGIN;
-      DELETE FROM ai_token_usage;
-      DELETE FROM summary_cache;
-      DELETE FROM attachments;
-      DELETE FROM message_recipients;
-      DELETE FROM thread_labels;
-      DELETE FROM thread_participants;
-      DELETE FROM messages;
-      DELETE FROM threads;
-      DELETE FROM participants;
-      DELETE FROM labels;
-      DELETE FROM sync_state;
-      COMMIT;
-    `);
-  } catch (error) {
-    expoDb.execSync('ROLLBACK');
-    throw error;
-  } finally {
-    expoDb.execSync('PRAGMA foreign_keys = ON');
-  }
-}
-
 export default function SettingsScreen() {
   const router = useRouter();
 
@@ -58,7 +31,7 @@ export default function SettingsScreen() {
   const handleLogout = () => {
     Sentry.setUser(null);
     analytics.logout();
-    clearAllData();
+    clearLocalData();
     queryClient.clear();
     clearUser();
     clearTokenCache();
