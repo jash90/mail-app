@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+  type TextInputInstance,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
 import { useLabels, useSearchThreads, isSyncReady } from '@/src/features/gmail';
@@ -25,7 +31,7 @@ export default function SearchModal({
   importanceMap,
 }: SearchModalProps) {
   const router = useRouter();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   // Query state with debounce
   const [query, setQuery] = useState('');

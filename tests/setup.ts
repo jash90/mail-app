@@ -37,7 +37,6 @@ jest.mock('@/src/shared/services/sentry', () => ({
     ErrorBoundary: jest.fn(({ children }: { children: unknown }) => children),
   },
   initSentry: jest.fn(),
-  navigationIntegration: { registerNavigationContainer: jest.fn() },
 }));
 
 jest.mock('@/src/shared/services/resourceLock', () => ({

@@ -1,10 +1,10 @@
 # Mail App
 
-React Native email client built with Expo SDK 54. Connects to Gmail API, supports AI-powered email summaries and generation (cloud + on-device), offline TTS playlist for unread emails, and email statistics.
+React Native email client built with Expo SDK 58. Connects to Gmail API, supports AI-powered email summaries and generation (cloud + on-device), offline TTS playlist for unread emails, and email statistics.
 
 ## Tech Stack
 
-- **Framework:** Expo SDK 54, React Native, React 19
+- **Framework:** Expo SDK 58, React Native, React 19
 - **Routing:** Expo Router (file-based, typed routes)
 - **Styling:** Tailwind CSS via UniWind
 - **State:** Zustand + SecureStore (auth, settings), React Query (server data)

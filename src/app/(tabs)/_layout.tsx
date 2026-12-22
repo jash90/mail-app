@@ -18,7 +18,6 @@ export default function TabLayout() {
         tabBarActiveTintColor: '#818cf8',
         tabBarInactiveTintColor: '#71717a',
         tabBarShowLabel: false,
-        freezeOnBlur: true,
       }}
     >
       <Tabs.Screen
@@ -26,7 +25,7 @@ export default function TabLayout() {
         options={{
           title: 'Inbox',
           tabBarIcon: ({ color, size }) => (
-            <Icon name="folder" size={size} color={color} />
+            <Icon name="folder" size={size} color={color as string} />
           ),
         }}
       />
@@ -35,7 +34,7 @@ export default function TabLayout() {
         options={{
           title: 'Summary',
           tabBarIcon: ({ color, size }) => (
-            <Icon name="magic-wand" size={size} color={color} />
+            <Icon name="magic-wand" size={size} color={color as string} />
           ),
         }}
       />
@@ -44,7 +43,7 @@ export default function TabLayout() {
         options={{
           title: 'Stats',
           tabBarIcon: ({ color, size }) => (
-            <Icon name="chart" size={size} color={color} />
+            <Icon name="chart" size={size} color={color as string} />
           ),
         }}
       />
@@ -53,7 +52,7 @@ export default function TabLayout() {
         options={{
           title: 'Settings',
           tabBarIcon: ({ color, size }) => (
-            <Icon name="settings" size={size} color={color} />
+            <Icon name="settings" size={size} color={color as string} />
           ),
         }}
       />

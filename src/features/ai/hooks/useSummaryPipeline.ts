@@ -14,7 +14,7 @@ import { acquireAI } from '@/src/shared/services/resourceLock';
 import { threadEvents } from '@/src/shared/services/threadEvents';
 import type { EmailThread } from '@/src/shared/types';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { InteractionManager } from 'react-native';
+import { runWhenIdle } from '@/src/shared/services/runWhenIdle';
 
 const SUMMARY_LIMIT = 20;
 
@@ -149,7 +149,7 @@ export function useSummaryPipeline(
 
     const abortController = new AbortController();
 
-    const handle = InteractionManager.runAfterInteractions(() => {
+    const handle = runWhenIdle(() => {
       (async () => {
         try {
           // Phase 1: Check server vs local unread count

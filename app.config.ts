@@ -29,7 +29,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-sqlite',
     'expo-audio',
     'react-native-nitro-archive',
-    ['./plugins/withMinDeploymentTarget', '16.0'],
     'llama.rn',
     [
       '@sentry/react-native/expo',

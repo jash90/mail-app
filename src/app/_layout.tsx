@@ -1,11 +1,7 @@
 import '@/src/shared/services/polyfills';
 import '../../global.css';
 
-import {
-  initSentry,
-  Sentry,
-  navigationIntegration,
-} from '@/src/shared/services/sentry';
+import { initSentry, Sentry } from '@/src/shared/services/sentry';
 import { useAuthStore } from '@/src/shared/store/authStore';
 import { initializeTokens } from '@/src/features/auth/services/oauthService';
 import {
@@ -28,7 +24,7 @@ const SafePostHogProvider = posthog
       <PostHogProvider client={posthog}>{children}</PostHogProvider>
     )
   : ({ children }: { children: React.ReactNode }) => <>{children}</>;
-import { Stack, useNavigationContainerRef } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import 'react-native-reanimated';
@@ -74,14 +70,6 @@ function RootErrorFallback({
 }
 
 function RootLayout() {
-  const ref = useNavigationContainerRef();
-
-  useEffect(() => {
-    if (ref) {
-      navigationIntegration.registerNavigationContainer(ref);
-    }
-  }, [ref]);
-
   const { success: migrationSuccess, error: migrationError } = useMigrations(
     db,
     migrations,

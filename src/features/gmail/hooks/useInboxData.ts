@@ -4,7 +4,7 @@ import { useThreads } from './useThreadQueries';
 import { triggerManualSync } from '../services/syncManager';
 import { syncLabelThreads } from '../services/sync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InteractionManager } from 'react-native';
+import { runWhenIdle } from '@/src/shared/services/runWhenIdle';
 
 export function useInboxData(accountId: string) {
   const [selectedLabel, setSelectedLabel] = useState('INBOX');
@@ -34,7 +34,7 @@ export function useInboxData(accountId: string) {
     if (!accountId) return;
     let cancelled = false;
 
-    const handle = InteractionManager.runAfterInteractions(() => {
+    const handle = runWhenIdle(() => {
       setIsSyncingLabel(true);
       acquireNetwork()
         .then(async (releaseNetwork) => {

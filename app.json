@@ -7,12 +7,11 @@
     "icon": "./assets/images/icon.png",
     "scheme": "mailapp",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "appleTeamId": "H2X8YGN869",
       "bundleIdentifier": "com.jash.mail-app",
-      "deploymentTarget": "16.0",
+      "deploymentTarget": "16.4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -22,7 +21,6 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.jash.mailapp"
     },
@@ -39,9 +37,6 @@
       "eas": {
         "projectId": "819257c5-1d8c-496d-92ca-e39a8f3524b0"
       }
-    },
-    "expo-router": {
-      "sourceDir": "src/app"
     }
   }
 }

@@ -12,6 +12,13 @@ module.exports = defineConfig([
     rules: { 'prettier/prettier': 'warn' },
   },
   {
+    // New in eslint-config-expo 58; existing hooks still need a dedicated cleanup.
+    rules: {
+      'react-hooks/refs': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
+  {
     ignores: ['dist/*'],
   },
 ]);

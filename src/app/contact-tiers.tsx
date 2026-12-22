@@ -95,7 +95,7 @@ export default function ContactTiersScreen() {
   return (
     <StyledSafeAreaView className="flex-1 bg-black" edges={['top']}>
       <View className="flex-row items-center gap-3 px-4 pt-2 pb-3">
-        <Pressable onPress={router.back} hitSlop={8}>
+        <Pressable onPress={() => router.back()} hitSlop={8}>
           <Icon name="arrow-left" size={20} color="white" />
         </Pressable>
         <Text className="text-3xl font-bold text-white">Contact Tiers</Text>
