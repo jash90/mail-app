@@ -97,7 +97,7 @@ export default function SettingsScreen() {
           Account Email
         </Text>
         <TextInput
-          className="mb-6 h-[50px] rounded-lg bg-zinc-900 p-3 text-base text-white"
+          className="mb-6 h-[50px] rounded-lg bg-zinc-900 p-3 text-[16px] text-white"
           value={user?.email ?? ''}
           editable={false}
         />

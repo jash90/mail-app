@@ -19,7 +19,7 @@ const SearchInput = forwardRef<TextInputInstance, SearchInputProps>(
         <Icon name="magnifier" size={16} color="#9ca3af" />
         <TextInput
           ref={ref}
-          className="ml-3 flex-1 text-base text-white"
+          className="ml-3 flex-1 text-[16px] text-white"
           placeholder="e.g. invoice from john..."
           placeholderTextColor="#6b7280"
           value={value}

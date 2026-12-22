@@ -93,7 +93,7 @@ export default function ComposeScreen() {
         <View className="flex-1">
           <View style={{ zIndex: 10 }}>
             <TextInput
-              className="mb-3 rounded-lg bg-zinc-900 p-3 text-base text-white"
+              className="mb-3 rounded-lg bg-zinc-900 p-3 text-[16px] text-white"
               placeholder="To"
               placeholderTextColor="#888"
               value={to}
@@ -116,7 +116,7 @@ export default function ComposeScreen() {
             )}
           </View>
           <TextInput
-            className="mb-3 rounded-lg bg-zinc-900 p-3 text-base text-white"
+            className="mb-3 rounded-lg bg-zinc-900 p-3 text-[16px] text-white"
             placeholder="Subject"
             placeholderTextColor="#888"
             value={subject}
