@@ -1,4 +1,4 @@
-CREATE TABLE `ai_token_usage` (
+CREATE TABLE IF NOT EXISTS `ai_token_usage` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`provider` text NOT NULL,
 	`model` text NOT NULL,
@@ -9,9 +9,9 @@ CREATE TABLE `ai_token_usage` (
 	`created_at` text NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX `idx_ai_token_usage_created` ON `ai_token_usage` (`created_at`);--> statement-breakpoint
-CREATE INDEX `idx_ai_token_usage_provider` ON `ai_token_usage` (`provider`);--> statement-breakpoint
-CREATE INDEX `idx_ai_token_usage_operation` ON `ai_token_usage` (`operation`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `idx_ai_token_usage_created` ON `ai_token_usage` (`created_at`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `idx_ai_token_usage_provider` ON `ai_token_usage` (`provider`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `idx_ai_token_usage_operation` ON `ai_token_usage` (`operation`);--> statement-breakpoint
 CREATE TABLE `user_actions` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`account_id` text NOT NULL,
