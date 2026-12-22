@@ -1,7 +1,7 @@
 # AGENTS.md — Root Project Rules
 
 <!-- Scope: Global project rules, architecture, conventions.
-     Source of truth for architecture — CLAUDE.md only covers commands and tooling config.
+     Source of truth for architecture — CLAUDE.md only covers build and database gotchas and key configuration.
      Convention: Dev.to Feature-Based Architecture adapted for React Native + Expo Router. -->
 
 ## Project Overview
