@@ -1,14 +1,8 @@
-import { chunk } from '@/src/shared/services/chunk';
 import type { EmailThread } from '@/src/shared/types';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { db } from '../../client';
 import { threadLabels, threads } from '../../schema';
-import {
-  CHUNK_SIZE,
-  getThreadColumns,
-  getSenderEmails,
-  hydrateThreads,
-} from './hydration';
+import { getThreadColumns, getSenderEmails, hydrateThreads } from './hydration';
 import { getContactImportanceMap } from '../stats';
 
 export type SortMode =
@@ -48,72 +42,40 @@ export function getThreadsPaginated(
     }
   })();
 
-  const threadColumns = getThreadColumns();
+  const conditions = [eq(threads.accountId, accountId)];
 
-  const hasLabels = labelIds && labelIds.length > 0;
-  const isTrashView = hasLabels && labelIds.includes('TRASH');
-  const isSpamView = hasLabels && labelIds.includes('SPAM');
-  const skipStatusFilter = isTrashView || isSpamView;
+  // Trash and spam are the only views that show removed threads
+  if (!labelIds?.includes('TRASH') && !labelIds?.includes('SPAM')) {
+    conditions.push(eq(threads.isTrashed, false));
+    conditions.push(eq(threads.isArchived, false));
+  }
 
-  const threadRows = hasLabels
-    ? (() => {
-        const results: (typeof threads.$inferSelect)[] = [];
-        for (const batch of chunk(labelIds, CHUNK_SIZE)) {
-          const conditions = [
-            eq(threads.accountId, accountId),
-            inArray(threadLabels.labelId, batch),
-          ];
-          if (!skipStatusFilter) {
-            conditions.push(eq(threads.isTrashed, false));
-            conditions.push(eq(threads.isArchived, false));
-          }
-          results.push(
-            ...db
-              .selectDistinct(threadColumns)
-              .from(threads)
-              .innerJoin(threadLabels, eq(threads.id, threadLabels.threadId))
-              .where(and(...conditions))
-              .all(),
-          );
-        }
-        // Deduplicate by thread ID (chunks may overlap on threads with multiple labels)
-        const seen = new Set<string>();
-        const deduped = results.filter((r) => {
-          if (seen.has(r.id)) return false;
-          seen.add(r.id);
-          return true;
-        });
-        // Re-sort — results from multiple chunks are interleaved
-        deduped.sort((a, b) => {
-          switch (sortMode) {
-            case 'recent':
-              return b.lastMessageAt.localeCompare(a.lastMessageAt);
-            case 'oldest':
-              return a.lastMessageAt.localeCompare(b.lastMessageAt);
-            case 'most_messages':
-              return b.messageCount - a.messageCount;
-            case 'unread_first':
-              return (a.isRead ? 1 : 0) - (b.isRead ? 1 : 0);
-            case 'starred_first':
-              return (b.isStarred ? 1 : 0) - (a.isStarred ? 1 : 0);
-          }
-        });
-        return deduped.slice(offset, offset + limit);
-      })()
-    : db
-        .select()
-        .from(threads)
-        .where(
-          and(
-            eq(threads.accountId, accountId),
-            eq(threads.isTrashed, false),
-            eq(threads.isArchived, false),
+  if (labelIds?.length) {
+    // EXISTS instead of a join keeps one row per thread, so the database can
+    // walk the date index and stop after a single page.
+    conditions.push(
+      exists(
+        db
+          .select({ found: sql`1` })
+          .from(threadLabels)
+          .where(
+            and(
+              eq(threadLabels.threadId, threads.id),
+              inArray(threadLabels.labelId, labelIds),
+            ),
           ),
-        )
-        .orderBy(orderBy, desc(threads.lastMessageAt))
-        .limit(limit)
-        .offset(offset)
-        .all();
+      ),
+    );
+  }
+
+  const threadRows = db
+    .select()
+    .from(threads)
+    .where(and(...conditions))
+    .orderBy(orderBy, desc(threads.lastMessageAt))
+    .limit(limit)
+    .offset(offset)
+    .all();
 
   return hydrateThreads(threadRows);
 }

@@ -235,6 +235,33 @@ describe('SyncManager', () => {
       });
     });
 
+    it('recomputes contact importance once, after the last page', async () => {
+      const page = (next_page_token?: string) =>
+        makeSyncResult({
+          synced_threads: 5,
+          new_sync_state: { status: 'idle', history_id: 'h1', next_page_token },
+        });
+      mockGetSyncState.mockReturnValue(null);
+      mockPerformFullSync.mockResolvedValue(page('page2'));
+      mockSyncNextPage
+        .mockResolvedValueOnce(page('page3'))
+        .mockResolvedValueOnce(page('page4'))
+        .mockResolvedValueOnce(page());
+
+      startSyncManager('acc1');
+      await jest.advanceTimersByTimeAsync(0);
+      mockInvalidateQueries.mockClear();
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      const keys = mockInvalidateQueries.mock.calls.map(
+        ([options]) => options.queryKey[0],
+      );
+      expect(keys.filter((key) => key === 'threads')).toHaveLength(3);
+      expect(keys.filter((key) => key === 'contact-importance')).toHaveLength(
+        1,
+      );
+    });
+
     it('repeats a failed page and finally accepts it as partial', async () => {
       const page = (success: boolean, next_page_token?: string) =>
         makeSyncResult({
