@@ -1,5 +1,6 @@
 import { GOOGLE_AUTH } from '@/src/shared/config/constants';
 import { Sentry } from '@/src/shared/services/sentry';
+import { isOnline } from '@/src/shared/services/connection';
 import { AuthError } from '@/src/shared/services/errors';
 import { GoogleUser } from '@/src/shared/store/authStore';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -69,49 +70,58 @@ export async function resetTokens(): Promise<void> {
   await SecureStore.deleteItemAsync(`${TOKEN_KEY_PREFIX}gmail`);
 }
 
-export async function refreshGmailTokens(): Promise<{
-  access_token: string;
-  expiry_time: number;
-} | null> {
+type RefreshedTokens = { access_token: string; expiry_time: number };
+
+let refreshing: Promise<RefreshedTokens | null> | null = null;
+
+/**
+ * Get a new access token without asking the user. Returns null when they have to
+ * sign in again, and throws when there is no connection, so being offline never
+ * signs anyone out. Calls made at the same time share one refresh, because on
+ * Android a second one would cancel the first.
+ */
+export function refreshGmailTokens(): Promise<RefreshedTokens | null> {
+  refreshing ??= refreshOrExplain().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function refreshOrExplain(): Promise<RefreshedTokens | null> {
   try {
-    // Ensure GoogleSignin is configured before any API call
-    ensureGoogleSignInConfigured();
-
-    // Try silent sign-in to restore the session if needed
-    const currentUser = GoogleSignin.getCurrentUser();
-    if (!currentUser) {
-      try {
-        await GoogleSignin.signInSilently();
-      } catch (silentError) {
-        // If silent sign-in fails, the user needs to re-authenticate
-        console.warn(
-          '[refreshGmailTokens] Silent sign-in failed:',
-          silentError,
-        );
-        return null;
-      }
-    }
-
-    const { accessToken } = await GoogleSignin.getTokens();
-    if (!accessToken) return null;
-
-    const existing = await getStoredTokens('gmail');
-    const expiryTime = Date.now() + TOKEN_LIFETIME_MS;
-
-    await storeTokens('gmail', {
-      access_token: accessToken,
-      refresh_token: '',
-      expiry_time: expiryTime,
-      user: existing?.user ?? null,
-    });
-
-    return { access_token: accessToken, expiry_time: expiryTime };
+    return await refreshSilently();
   } catch (e) {
+    if (!(await isOnline())) {
+      throw new AuthError('REFRESH_FAILED', 'No connection', e);
+    }
     const authErr = new AuthError('REFRESH_FAILED', 'Token refresh failed', e);
     Sentry.captureException(authErr);
     console.error('[refreshGmailTokens]', authErr.message);
     return null;
   }
+}
+
+async function refreshSilently(): Promise<RefreshedTokens | null> {
+  // Ensure GoogleSignin is configured before any API call
+  ensureGoogleSignInConfigured();
+
+  // Restore the session if needed
+  if (!GoogleSignin.getCurrentUser()) await GoogleSignin.signInSilently();
+
+  const { accessToken } = await GoogleSignin.getTokens();
+  if (!accessToken) return null;
+
+  const existing = await getStoredTokens('gmail');
+  const expiryTime = Date.now() + TOKEN_LIFETIME_MS;
+
+  await storeTokens('gmail', {
+    access_token: accessToken,
+    refresh_token: '',
+    expiry_time: expiryTime,
+    user: existing?.user ?? null,
+  });
+
+  return { access_token: accessToken, expiry_time: expiryTime };
 }
 
 /** Perform interactive Google Sign-In. Returns user payload + access token.
@@ -152,6 +162,10 @@ export async function initializeTokens(): Promise<void> {
   const tokens = await getStoredTokens('gmail');
   if (!tokens) return;
   if (isTokenExpired(tokens)) {
-    await refreshGmailTokens();
+    try {
+      await refreshGmailTokens();
+    } catch {
+      // Offline. Saved mail still opens, and the next request refreshes again
+    }
   }
 }
