@@ -41,7 +41,8 @@ export function useThreadDetail(compositeId: string) {
   } = useThreadMessages(accountId, providerThreadId);
 
   const isLoading = threadLoading || messagesLoading;
-  const isError = threadError || messagesError;
+  // Saved messages stay readable when refreshing them fails
+  const isError = threadError || (messagesError && !messages);
 
   const handleBack = useCallback(() => {
     router.back();
