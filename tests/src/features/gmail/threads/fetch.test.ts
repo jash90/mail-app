@@ -60,7 +60,7 @@ describe('batchGetThreads', () => {
     async (status) => {
       respondWith((id, call) => (id === 'busy' && call === 0 ? status : 200));
 
-      const threads = await batchGetThreads('acc', ['ok', 'busy']);
+      const { threads } = await batchGetThreads('acc', ['ok', 'busy']);
 
       expect(threads.map((t) => t.id)).toEqual(['ok', 'busy']);
       expect(requestedIds(1)).toEqual(['busy']);
@@ -71,9 +71,13 @@ describe('batchGetThreads', () => {
   it('keeps the local copy when the limit does not clear', async () => {
     respondWith((id) => (id === 'busy' ? 429 : 200));
 
-    const threads = await batchGetThreads('acc', ['ok', 'busy']);
+    const { threads, unresolvedIds } = await batchGetThreads('acc', [
+      'ok',
+      'busy',
+    ]);
 
     expect(threads.map((t) => t.id)).toEqual(['ok']);
+    expect(unresolvedIds).toEqual(['busy']);
     expect(deleteThread).not.toHaveBeenCalled();
     expect(request.mock.calls.length).toBeLessThanOrEqual(5);
   });
@@ -92,7 +96,7 @@ describe('batchGetThreads', () => {
     respondWith(() => 200);
     const ids = Array.from({ length: 60 }, (_, i) => `t${i}`);
 
-    const threads = await batchGetThreads('acc', ids);
+    const { threads } = await batchGetThreads('acc', ids);
 
     expect(threads).toHaveLength(60);
     expect(requestedIds(0)).toHaveLength(25);

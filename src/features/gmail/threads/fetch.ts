@@ -95,6 +95,12 @@ const fetchThreadBatch = async (
   return { threads, retryIds };
 };
 
+export interface ThreadBatchResult {
+  threads: EmailThread[];
+  /** Threads Gmail still refused after all retries. */
+  unresolvedIds: string[];
+}
+
 /**
  * Fetch multiple threads through the Gmail Batch API.
  * Threads that fail temporarily are retried and never removed locally.
@@ -102,15 +108,13 @@ const fetchThreadBatch = async (
 export const batchGetThreads = async (
   accountId: string,
   threadIds: string[],
-): Promise<EmailThread[]> => {
-  if (threadIds.length === 0) return [];
-
+): Promise<ThreadBatchResult> => {
   // Skip threads updated within last 24h
   let pending = filterStaleProviderThreadIds(accountId, threadIds);
   const fetched: EmailThread[] = [];
 
   for (let attempt = 0; attempt <= MAX_PART_RETRIES; attempt++) {
-    if (pending.length === 0) return fetched;
+    if (pending.length === 0) break;
     if (attempt > 0) await delay(RATE_LIMIT.baseDelayMs * 2 ** (attempt - 1));
 
     const retryIds: string[] = [];
@@ -127,14 +131,19 @@ export const batchGetThreads = async (
       `[Gmail] ${pending.length} threads still unavailable after ${MAX_PART_RETRIES} retries, keeping local copies`,
     );
   }
-  return fetched;
+  return { threads: fetched, unresolvedIds: pending };
 };
 
 export const listThreads = async (
   accountId: string,
   labelIds: string[] = ['INBOX'],
   pagination?: CursorPagination,
-): Promise<{ threads: EmailThread[]; nextPageToken?: string }> => {
+): Promise<{
+  threads: EmailThread[];
+  nextPageToken?: string;
+  /** False when Gmail refused some threads of this page. */
+  isComplete: boolean;
+}> => {
   const params = new URLSearchParams({
     maxResults: String(pagination?.limit || 50),
     ...(pagination?.cursor && { pageToken: pagination.cursor }),
@@ -149,22 +158,30 @@ export const listThreads = async (
   }>(`/threads?${params}`);
 
   if (!response.threads) {
-    return { threads: [], nextPageToken: undefined };
+    return { threads: [], nextPageToken: undefined, isComplete: true };
   }
 
   const allThreadIds = response.threads.map((t) => t.id);
 
   // Fast path: single COUNT(*) — if all threads exist locally, skip batch entirely
   if (countExistingThreads(accountId, allThreadIds) === allThreadIds.length) {
-    return { threads: [], nextPageToken: response.nextPageToken };
+    return {
+      threads: [],
+      nextPageToken: response.nextPageToken,
+      isComplete: true,
+    };
   }
 
   const newThreadIds = filterNewProviderThreadIds(accountId, allThreadIds);
-  const threads = await batchGetThreads(accountId, newThreadIds);
+  const { threads, unresolvedIds } = await batchGetThreads(
+    accountId,
+    newThreadIds,
+  );
 
   return {
     threads,
     nextPageToken: response.nextPageToken,
+    isComplete: unresolvedIds.length === 0,
   };
 };
 

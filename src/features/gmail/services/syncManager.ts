@@ -95,15 +95,21 @@ async function paginationStep(): Promise<void> {
 
   const releaseNetwork = await acquireNetwork();
   try {
-    const result = await syncNextPage(accountId);
+    const result = await syncNextPage(accountId, {
+      acceptPartial: paginationRetries === MAX_PAGINATION_RETRIES,
+    });
     upsertSyncState(accountId, result.new_sync_state);
-    paginationRetries = 0; // reset on success
 
     if (result.synced_threads > 0) {
       paginationSyncedTotal += result.synced_threads;
       // Invalidate query cache per page (for UI updates) but defer FTS rebuild
       invalidateCaches(false);
     }
+
+    if (!result.success) {
+      throw new Error(result.errors[0] ?? 'Page sync failed');
+    }
+    paginationRetries = 0; // reset on success
 
     if (result.new_sync_state.next_page_token) {
       schedulePaginationStep();

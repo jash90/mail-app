@@ -53,8 +53,7 @@ export const performIncrementalSync = async (
       nextPageToken?: string;
     }>(`/history?startHistoryId=${syncState.history_id}`);
 
-    result.new_sync_state.history_id = response.historyId;
-    result.new_sync_state.last_synced_at = new Date().toISOString();
+    let isComplete = true;
 
     if (response.history) {
       const changedThreadIds = new Set<string>();
@@ -76,10 +75,17 @@ export const performIncrementalSync = async (
       }
 
       if (changedThreadIds.size > 0) {
-        const threads = await batchGetThreads(accountId, [...changedThreadIds]);
+        const { threads, unresolvedIds } = await batchGetThreads(accountId, [
+          ...changedThreadIds,
+        ]);
         result.synced_threads = threads.length;
+        isComplete = unresolvedIds.length === 0;
       }
     }
+
+    // Moving the cursor past unavailable threads would skip their changes.
+    if (isComplete) result.new_sync_state.history_id = response.historyId;
+    result.new_sync_state.last_synced_at = new Date().toISOString();
 
     return result;
   } catch (error) {
@@ -157,8 +163,15 @@ export const syncLabelThreads = async (
   }
 };
 
-/** Fetch the next page of threads from Gmail API using the saved nextPageToken. */
-export const syncNextPage = async (accountId: string): Promise<SyncResult> => {
+/**
+ * Fetch the next page of threads from Gmail API using the saved nextPageToken.
+ * An incomplete page is reported as failed and keeps its token, so it can be
+ * repeated. Pass `acceptPartial` to move on regardless.
+ */
+export const syncNextPage = async (
+  accountId: string,
+  { acceptPartial = false }: { acceptPartial?: boolean } = {},
+): Promise<SyncResult> => {
   const state = getSyncState(accountId);
   const result: SyncResult = {
     success: true,
@@ -169,6 +182,7 @@ export const syncNextPage = async (accountId: string): Promise<SyncResult> => {
       status: 'idle',
       history_id: state?.history_id,
       last_synced_at: state?.last_synced_at,
+      next_page_token: state?.next_page_token,
     },
   };
 
@@ -177,13 +191,18 @@ export const syncNextPage = async (accountId: string): Promise<SyncResult> => {
   }
 
   try {
-    const { threads, nextPageToken } = await listThreads(accountId, ['INBOX'], {
-      cursor: state.next_page_token,
-    });
-
+    const { threads, nextPageToken, isComplete } = await listThreads(
+      accountId,
+      ['INBOX'],
+      { cursor: state.next_page_token },
+    );
     result.synced_threads = threads.length;
-    result.new_sync_state.next_page_token = nextPageToken;
 
+    if (!isComplete && !acceptPartial) {
+      throw new SyncError('RATE_LIMITED', 'Some threads are unavailable');
+    }
+
+    result.new_sync_state.next_page_token = nextPageToken;
     return result;
   } catch (error) {
     return handleSyncError(result, error, 'Next page sync failed');
