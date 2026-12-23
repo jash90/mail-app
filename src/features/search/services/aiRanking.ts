@@ -72,3 +72,18 @@ export function applyOrder(
       (place.get(b.thread.id) ?? Infinity),
   );
 }
+
+/**
+ * Keep results where they are until the user chooses the given order, so none
+ * moves away from under a finger.
+ */
+export function orderOnRequest(
+  results: SearchResult[],
+  order: string[] | undefined,
+  chosenOrder: string[] | undefined,
+): { results: SearchResult[]; canSort: boolean } {
+  const sorted = applyOrder(results, order);
+  if (order && chosenOrder === order)
+    return { results: sorted, canSort: false };
+  return { results, canSort: sorted.some((r, i) => r !== results[i]) };
+}

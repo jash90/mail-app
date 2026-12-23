@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import EmailComponent from '@/src/features/gmail/components/EmailComponent';
 import { threadToEmailProps } from '@/src/shared/services/threadTransform';
@@ -11,6 +11,7 @@ interface SearchResultsProps {
   isSearchingGmail: boolean;
   isGmailUnavailable: boolean;
   isGmailIncomplete: boolean;
+  showBestFirst?: () => void;
   importanceMap?: Map<string, number>;
   onThreadPress: (id: string) => void;
 }
@@ -21,6 +22,7 @@ export default function SearchResults({
   isSearchingGmail,
   isGmailUnavailable,
   isGmailIncomplete,
+  showBestFirst,
   importanceMap,
   onThreadPress,
 }: SearchResultsProps) {
@@ -71,6 +73,7 @@ export default function SearchResults({
         keyExtractor={(item: SearchResult) => item.thread.id}
         renderItem={renderItem}
         keyboardShouldPersistTaps="handled"
+        maintainVisibleContentPosition={{ disabled: true }}
         ListHeaderComponent={
           <View className="mb-2 flex-row items-center gap-2">
             <Text className="text-xs text-gray-400">
@@ -79,6 +82,18 @@ export default function SearchResults({
             </Text>
             {isSearchingGmail && (
               <ActivityIndicator size="small" color="#818cf8" />
+            )}
+            {showBestFirst && (
+              <Pressable
+                className="ml-auto"
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={showBestFirst}
+              >
+                <Text className="text-xs font-medium text-indigo-400">
+                  Best matches first
+                </Text>
+              </Pressable>
             )}
           </View>
         }
