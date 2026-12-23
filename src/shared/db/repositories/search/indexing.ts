@@ -19,7 +19,7 @@ function writeEntries(where: SQL): void {
       t.id,
       ${fold(sql`t.subject`)},
       ${fold(sql`t.snippet`)},
-      ${fold(sql`coalesce(p.name, '')`)},
+      ${fold(sql`coalesce(tp.name, p.name, '')`)},
       coalesce(p.email, ''),
       coalesce((
         SELECT group_concat(DISTINCT r.email)

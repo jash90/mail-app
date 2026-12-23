@@ -79,6 +79,8 @@ export const threadParticipants = sqliteTable(
       .notNull()
       .references(() => participants.id, { onDelete: 'cascade' }),
     position: integer('position').notNull().default(0),
+    // Services such as GitHub send mail of many people from one address
+    name: text('name'),
   },
   (table) => [primaryKey({ columns: [table.threadId, table.participantId] })],
 );

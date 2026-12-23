@@ -103,7 +103,12 @@ export function upsertThreads(threadList: EmailThread[]): void {
 
         if (row) {
           tx.insert(threadParticipants)
-            .values({ threadId: t.id, participantId: row.id, position: i })
+            .values({
+              threadId: t.id,
+              participantId: row.id,
+              position: i,
+              name: p.name,
+            })
             .onConflictDoNothing()
             .run();
         }

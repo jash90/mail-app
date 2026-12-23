@@ -51,6 +51,22 @@ describe('search index', () => {
     expect(found('urodziny')).toEqual(['acc_t1']);
   });
 
+  it('finds senders who share an address by their own names', () => {
+    const from = (name: string) => ({
+      participants: [{ email: 'notifications@example.com', name }],
+    });
+    upsertThreads([
+      thread('t1', from('Reviewer')),
+      thread('t2', from('Builder')),
+    ]);
+
+    expect(found('Reviewer')).toEqual(['acc_t1']);
+    expect(found('Builder')).toEqual(['acc_t2']);
+
+    rebuildFTSIndex();
+    expect(found('Reviewer')).toEqual(['acc_t1']);
+  });
+
   it('replaces the entry when a thread changes', () => {
     upsertThreads([thread('t1', { snippet: 'pierwsza wersja' })]);
     upsertThreads([thread('t1', { snippet: 'druga odpowiedź' })]);

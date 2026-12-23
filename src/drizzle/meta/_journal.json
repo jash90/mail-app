@@ -64,6 +64,13 @@
       "when": 1797985560658,
       "tag": "0008_search_index_rowid",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798013723361,
+      "tag": "0009_sender_name_per_thread",
+      "breakpoints": true
     }
   ]
 }

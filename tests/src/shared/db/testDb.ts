@@ -66,6 +66,7 @@ export function createTestDb() {
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       participant_id INTEGER NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
       position INTEGER NOT NULL DEFAULT 0,
+      name TEXT,
       PRIMARY KEY (thread_id, participant_id)
     );
 
