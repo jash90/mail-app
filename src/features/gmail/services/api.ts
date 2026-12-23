@@ -159,7 +159,10 @@ export const apiRequestRaw = async (
         console.warn(`[Gmail API] Rate limit 403: ${reason} — will retry`);
         throw new RetryableError(`Gmail quota exceeded (403)`, response);
       }
-      throw new NonRetryableError(body?.error?.message || `API error: 403`);
+      throw new NonRetryableError(
+        body?.error?.message || `API error: 403`,
+        403,
+      );
     }
 
     if (response.status === 429 || response.status >= 500) {
@@ -170,6 +173,7 @@ export const apiRequestRaw = async (
       const error = await response.json().catch(() => ({}));
       throw new NonRetryableError(
         error.error?.message || `API error: ${response.status}`,
+        response.status,
       );
     }
 

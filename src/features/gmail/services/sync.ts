@@ -8,6 +8,7 @@ import {
   upsertSyncState,
 } from '@/src/shared/db/repositories/syncState';
 import { SyncError } from '@/src/shared/services/errors';
+import { NonRetryableError } from '@/src/shared/services/rateLimiter';
 
 /** How often to ask for the newest page while Gmail refuses some threads. */
 const FIRST_PAGE_ATTEMPTS = 3;
@@ -32,6 +33,10 @@ const handleSyncError = (
   result.new_sync_state.error_message = syncErr.message;
   return result;
 };
+
+/** Gmail keeps about a week of history and answers 404 for anything older. */
+const isHistoryExpired = (error: unknown) =>
+  error instanceof NonRetryableError && error.status === 404;
 
 /** Read all changes since the given point, following every result page. */
 const fetchHistory = async (
@@ -114,19 +119,24 @@ export const performIncrementalSync = async (
 
     return result;
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('Start history id too old')
-    ) {
-      return performFullSync(accountId);
+    if (isHistoryExpired(error)) {
+      return performFullSync(accountId, {
+        refreshSince: syncState.last_synced_at,
+      });
     }
 
     return handleSyncError(result, error, 'Sync failed', 'API_ERROR');
   }
 };
 
+/**
+ * Sync without a history cursor. After a long absence, pass `refreshSince` to
+ * also refresh known threads: a new reply moves its thread to the top, so it is
+ * enough to go back to the last sync.
+ */
 export const performFullSync = async (
   accountId: string,
+  { refreshSince }: { refreshSince?: string } = {},
 ): Promise<SyncResult> => {
   const result: SyncResult = {
     success: true,
@@ -146,6 +156,29 @@ export const performFullSync = async (
       /* non-blocking */
     }
 
+    // Taken before listing, so changes made in the meantime are not missed.
+    const profile = await gmailRequest<{ historyId: string }>('/profile');
+
+    if (refreshSince) {
+      let cursor: string | undefined;
+      let reachedLastSync = false;
+      do {
+        const page = await listThreads(accountId, ['INBOX'], {
+          cursor,
+          refreshKnown: true,
+        });
+        result.synced_threads += page.threads.length;
+        cursor = page.nextPageToken;
+        reachedLastSync = page.threads.some(
+          (thread) => thread.last_message_at < refreshSince,
+        );
+      } while (cursor && !reachedLastSync);
+
+      result.new_sync_state.next_page_token = cursor;
+      result.new_sync_state.history_id = profile.historyId;
+      return result;
+    }
+
     // Listing again only fetches the threads that are still missing.
     for (let attempt = 0; attempt < FIRST_PAGE_ATTEMPTS; attempt++) {
       const page = await listThreads(accountId, ['INBOX']);
@@ -154,9 +187,7 @@ export const performFullSync = async (
       if (page.isComplete) break;
     }
 
-    const profile = await gmailRequest<{ historyId: string }>('/profile');
     result.new_sync_state.history_id = profile.historyId;
-
     return result;
   } catch (error) {
     return handleSyncError(result, error, 'Full sync failed');

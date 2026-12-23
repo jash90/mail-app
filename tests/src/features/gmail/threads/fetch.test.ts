@@ -1,7 +1,12 @@
-import { batchGetThreads } from '@/src/features/gmail/threads/fetch';
-import { apiRequestRaw } from '@/src/features/gmail/services/api';
 import {
+  batchGetThreads,
+  listThreads,
+} from '@/src/features/gmail/threads/fetch';
+import { apiRequestRaw, gmailRequest } from '@/src/features/gmail/services/api';
+import {
+  countExistingThreads,
   deleteThread,
+  filterNewProviderThreadIds,
   upsertThreads,
 } from '@/src/shared/db/repositories/threads';
 
@@ -110,5 +115,31 @@ describe('batchGetThreads', () => {
     expect(threads).toHaveLength(60);
     expect(requestedIds(0)).toHaveLength(25);
     expect(upsertThreads).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('listThreads', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    respondWith(() => 200);
+    (gmailRequest as jest.Mock).mockResolvedValue({
+      threads: [{ id: 'known' }, { id: 'new' }],
+    });
+    (countExistingThreads as jest.Mock).mockReturnValue(1);
+    (filterNewProviderThreadIds as jest.Mock).mockReturnValue(['new']);
+  });
+
+  it('fetches only threads missing locally', async () => {
+    const { threads } = await listThreads('acc');
+
+    expect(threads.map((t) => t.id)).toEqual(['new']);
+  });
+
+  it('also refreshes known threads on request', async () => {
+    const { threads } = await listThreads('acc', ['INBOX'], {
+      refreshKnown: true,
+    });
+
+    expect(threads.map((t) => t.id)).toEqual(['known', 'new']);
   });
 });

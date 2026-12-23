@@ -6,6 +6,7 @@ import {
 import { gmailRequest } from '@/src/features/gmail/services/api';
 import { batchGetThreads, listThreads } from '@/src/features/gmail/threads';
 import { getSyncState } from '@/src/shared/db/repositories/syncState';
+import { NonRetryableError } from '@/src/shared/services/rateLimiter';
 
 jest.mock('@/src/features/gmail/services/api', () => ({
   gmailRequest: jest.fn(),
@@ -88,6 +89,70 @@ describe('performIncrementalSync', () => {
     const result = await performIncrementalSync('acc', state);
 
     expect(result.success).toBe(false);
+    expect(result.new_sync_state.history_id).toBe('100');
+  });
+});
+
+describe('performIncrementalSync after a long absence', () => {
+  const state = {
+    status: 'idle' as const,
+    history_id: '100',
+    last_synced_at: '2026-01-10T00:00:00.000Z',
+  };
+  const page = (dates: string[], nextPageToken?: string) => ({
+    threads: dates.map((last_message_at, i) => ({
+      id: `t${i}`,
+      last_message_at,
+    })),
+    nextPageToken,
+    isComplete: true,
+  });
+
+  beforeEach(() => {
+    request.mockImplementation(async (endpoint: string) => {
+      if (endpoint.startsWith('/history')) {
+        // What Gmail answers once the history has expired
+        throw new NonRetryableError('Requested entity was not found.', 404);
+      }
+      return { historyId: '900' };
+    });
+  });
+
+  it('starts over instead of failing on the same cursor forever', async () => {
+    list.mockResolvedValue(page(['2026-01-05T00:00:00.000Z']));
+
+    const result = await performIncrementalSync('acc', state);
+
+    expect(result.success).toBe(true);
+    expect(result.new_sync_state.history_id).toBe('900');
+  });
+
+  it('refreshes known threads back to the last sync', async () => {
+    list
+      .mockResolvedValueOnce(
+        page(['2026-01-20T00:00:00.000Z', '2026-01-15T00:00:00.000Z'], 'p2'),
+      )
+      .mockResolvedValueOnce(
+        page(['2026-01-12T00:00:00.000Z', '2026-01-08T00:00:00.000Z'], 'p3'),
+      );
+
+    const result = await performIncrementalSync('acc', state);
+
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls.map(([, , options]) => options)).toEqual([
+      { cursor: undefined, refreshKnown: true },
+      { cursor: 'p2', refreshKnown: true },
+    ]);
+    expect(result.synced_threads).toBe(4);
+    expect(result.new_sync_state.next_page_token).toBe('p3');
+  });
+
+  it('does not start over on other errors', async () => {
+    request.mockRejectedValue(new NonRetryableError('Forbidden', 403));
+
+    const result = await performIncrementalSync('acc', state);
+
+    expect(list).not.toHaveBeenCalled();
     expect(result.new_sync_state.history_id).toBe('100');
   });
 });
