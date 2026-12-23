@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  applyOrder,
   mergeResults,
   rankWithAi,
   searchLocalMail,
@@ -44,23 +45,28 @@ export const useSearchThreads = (
   });
 
   const merged = useMemo(
-    () => mergeResults(local.data, remote.data),
+    () => mergeResults(local.data, remote.data?.results),
     [local.data, remote.data],
   );
 
-  const ranked = useQuery({
+  // Only the order is cached, so read or starred threads never look outdated
+  const order = useQuery({
     queryKey: keyFor(
       'ranked',
       merged.map((r) => r.thread.id),
     ),
-    queryFn: () => rankWithAi(query, merged, generateFn!, importanceMap),
+    queryFn: async () =>
+      (await rankWithAi(query, merged, generateFn!, importanceMap)).map(
+        (r) => r.thread.id,
+      ),
     enabled: enabled && !!generateFn && !remote.isFetching && merged.length > 1,
   });
 
   return {
-    results: ranked.data ?? merged,
+    results: applyOrder(merged, order.data),
     isSearchingGmail: enabled && remote.isFetching,
     isGmailUnavailable: remote.isError,
+    isGmailIncomplete: remote.data?.isComplete === false,
   };
 };
 

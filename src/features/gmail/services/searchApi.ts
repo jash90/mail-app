@@ -43,6 +43,12 @@ function buildGmailQuery(
   return parts.join(' ');
 }
 
+export interface GmailSearchResult {
+  results: SearchResult[];
+  /** False when Gmail refused some of the found threads. */
+  isComplete: boolean;
+}
+
 /**
  * Search the whole mailbox on Gmail's side, including archived mail and message
  * bodies. Only threads that are not saved yet are downloaded.
@@ -51,8 +57,10 @@ export async function searchViaGmailApi(
   accountId: string,
   query: string,
   filters: QuickFilters = {},
-): Promise<SearchResult[]> {
-  if (!query || query.trim().length < 3) return [];
+): Promise<GmailSearchResult> {
+  if (!query || query.trim().length < 3) {
+    return { results: [], isComplete: true };
+  }
 
   const params = new URLSearchParams({
     q: buildGmailQuery(query, filters, accountId),
@@ -62,7 +70,7 @@ export async function searchViaGmailApi(
     `/threads?${params}`,
   );
   const ids = response.threads?.map((t) => t.id) ?? [];
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return { results: [], isComplete: true };
 
   const byId = new Map(
     getThreadsByProviderIds(accountId, ids).map((t) => [
@@ -71,14 +79,17 @@ export async function searchViaGmailApi(
     ]),
   );
   const missingIds = ids.filter((id) => !byId.has(id));
+  let isComplete = true;
   if (missingIds.length > 0) {
-    const { threads } = await batchGetThreads(accountId, missingIds);
-    threads.forEach((t) => byId.set(t.provider_thread_id, t));
+    const batch = await batchGetThreads(accountId, missingIds);
+    batch.threads.forEach((t) => byId.set(t.provider_thread_id, t));
+    isComplete = batch.unresolvedIds.length === 0;
   }
 
-  return ids
+  const results = ids
     .map((id) => byId.get(id))
     .filter((t): t is EmailThread => !!t)
     .filter((t) => !filters.isAutoReply || t.is_auto_reply)
     .map((thread) => ({ thread, ftsScore: 0, finalScore: 0 }));
+  return { results, isComplete };
 }

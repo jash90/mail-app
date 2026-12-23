@@ -1,6 +1,21 @@
 import type { SearchResult } from '../types';
 import { rerankCandidates, type GenerateFn } from './reranker';
 
+/** The AI reads a limited list, so both sources get a share of it. */
+const AI_CANDIDATES = 15;
+const AI_CANDIDATES_FROM_GMAIL = 5;
+
+function pickCandidates(results: SearchResult[]): SearchResult[] {
+  const local = results.filter((r) => r.ftsScore !== 0);
+  const remote = results.filter((r) => r.ftsScore === 0);
+  const remoteCount = Math.max(
+    AI_CANDIDATES_FROM_GMAIL,
+    AI_CANDIDATES - local.length,
+  );
+  const picked = remote.slice(0, remoteCount);
+  return [...local.slice(0, AI_CANDIDATES - picked.length), ...picked];
+}
+
 /** For results without a score, e.g. those found only by Gmail. */
 const NEUTRAL_SCORE = 0.5;
 
@@ -13,7 +28,7 @@ export async function rankWithAi(
 ): Promise<SearchResult[]> {
   const aiScores = await rerankCandidates(
     query,
-    results,
+    pickCandidates(results),
     generate,
     importanceMap,
   );
@@ -42,4 +57,18 @@ export async function rankWithAi(
       };
     })
     .sort((a, b) => b.finalScore - a.finalScore);
+}
+
+/** Put results in the given order. The results themselves stay up to date. */
+export function applyOrder(
+  results: SearchResult[],
+  order: string[] | undefined,
+): SearchResult[] {
+  if (!order) return results;
+  const place = new Map(order.map((id, i) => [id, i]));
+  return [...results].sort(
+    (a, b) =>
+      (place.get(a.thread.id) ?? Infinity) -
+      (place.get(b.thread.id) ?? Infinity),
+  );
 }

@@ -10,6 +10,7 @@ interface SearchResultsProps {
   hasQuery: boolean;
   isSearchingGmail: boolean;
   isGmailUnavailable: boolean;
+  isGmailIncomplete: boolean;
   importanceMap?: Map<string, number>;
   onThreadPress: (id: string) => void;
 }
@@ -19,6 +20,7 @@ export default function SearchResults({
   hasQuery,
   isSearchingGmail,
   isGmailUnavailable,
+  isGmailIncomplete,
   importanceMap,
   onThreadPress,
 }: SearchResultsProps) {
@@ -45,7 +47,9 @@ export default function SearchResults({
     ? 'Searching all mail…'
     : isGmailUnavailable
       ? 'Gmail is unavailable. Showing saved mail only.'
-      : null;
+      : isGmailIncomplete
+        ? 'Some results could not be loaded.'
+        : null;
 
   if (results.length === 0) {
     return (

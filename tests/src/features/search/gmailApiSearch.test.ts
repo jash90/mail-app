@@ -49,13 +49,13 @@ beforeEach(() => {
 
 describe('searchViaGmailApi', () => {
   it('returns empty array for short queries (< 3 chars)', async () => {
-    const results = await searchViaGmailApi('acc1', 'ab');
+    const { results } = await searchViaGmailApi('acc1', 'ab');
     expect(results).toEqual([]);
     expect(mockGmailRequest).not.toHaveBeenCalled();
   });
 
   it('returns empty array for empty query', async () => {
-    const results = await searchViaGmailApi('acc1', '');
+    const { results } = await searchViaGmailApi('acc1', '');
     expect(results).toEqual([]);
   });
 
@@ -65,7 +65,7 @@ describe('searchViaGmailApi', () => {
     });
     mockGetThreadsByProviderIds.mockReturnValue([makeThread('t2')]);
 
-    const results = await searchViaGmailApi('acc1', 'test query');
+    const { results } = await searchViaGmailApi('acc1', 'test query');
 
     expect(results.map((r) => r.thread.provider_thread_id)).toEqual([
       't1',
@@ -89,8 +89,26 @@ describe('searchViaGmailApi', () => {
   it('returns empty array when Gmail finds nothing', async () => {
     mockGmailRequest.mockResolvedValue({});
 
-    expect(await searchViaGmailApi('acc1', 'no match')).toEqual([]);
+    expect(await searchViaGmailApi('acc1', 'no match')).toEqual({
+      results: [],
+      isComplete: true,
+    });
     expect(mockBatchGetThreads).not.toHaveBeenCalled();
+  });
+
+  it('says when some threads could not be downloaded', async () => {
+    mockGmailRequest.mockResolvedValue({
+      threads: [{ id: 't1' }, { id: 't2' }],
+    });
+    mockBatchGetThreads.mockResolvedValue({
+      threads: [makeThread('t1')],
+      unresolvedIds: ['t2'],
+    });
+
+    const { results, isComplete } = await searchViaGmailApi('acc1', 'test');
+
+    expect(results).toHaveLength(1);
+    expect(isComplete).toBe(false);
   });
 
   it('reports a failure, so the screen can say results are incomplete', async () => {
@@ -110,7 +128,7 @@ describe('searchViaGmailApi', () => {
       makeThread('human', { is_auto_reply: false }),
     ]);
 
-    const results = await searchViaGmailApi('acc1', 'test', {
+    const { results } = await searchViaGmailApi('acc1', 'test', {
       isAutoReply: true,
     });
 

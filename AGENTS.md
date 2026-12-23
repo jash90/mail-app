@@ -105,8 +105,7 @@ auth ←── gmail ←── stats
 | From → To | What's imported | Why it's allowed |
 |-----------|----------------|-----------------|
 | `gmail` → `auth` | OAuth token functions | Auth is foundational — all API calls need tokens |
-| `search` → `gmail` | `searchViaGmailApi` | Gmail re-exports search API as public service |
-| `gmail` → `search` | `hybridSearch`, search types | Gmail provides search hooks to UI (bidirectional with gmail↔search) |
+| `gmail` → `search` | `searchLocalMail`, `mergeResults`, `rankWithAi`, search types | Gmail's `useSearchThreads` hook combines saved mail with Gmail search |
 | `stats` → `gmail` | Batch fetch functions + types | Gmail re-exports batch/message types |
 
 All other coordination happens in the screen/hook layer (`app/hooks/`). The screen receives data from feature A and passes it to feature B as parameters.

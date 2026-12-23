@@ -14,8 +14,7 @@ Gmail is a foundational feature that both provides and consumes cross-feature im
 | Direction | What | Via |
 |-----------|------|-----|
 | `gmail` → `auth` | OAuth token functions | `@/features/auth/oauthService` |
-| `search` → `gmail` | `searchViaGmailApi` | `@/features/gmail/searchApi` |
-| `gmail` → `search` | `hybridSearch`, `GenerateFn`, search types | `@/features/search` |
+| `gmail` → `search` | `searchLocalMail`, `mergeResults`, `rankWithAi`, `GenerateFn`, search types | `@/features/search` |
 | `stats` → `gmail` | Batch functions + types | `@/features/gmail` barrel |
 
 ## Structure

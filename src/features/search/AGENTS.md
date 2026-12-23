@@ -9,8 +9,8 @@
 
 ## Cross-Feature Dependencies
 
-| Direction | What | Via |
-|-----------|------|-----|
+| Direction          | What                                                                        | Via                 |
+| ------------------ | --------------------------------------------------------------------------- | ------------------- |
 | `gmail` → `search` | `searchLocalMail`, `mergeResults`, `rankWithAi`, `GenerateFn`, search types | `@/features/search` |
 
 The `useSearchThreads` hook in gmail combines both sources: local results first, then Gmail's, then the AI order.
@@ -38,8 +38,8 @@ features/search/
 
 Legacy — migrate on touch to `features/search/components/`:
 
-| Current location | Files |
-|------------------|-------|
+| Current location     | Files                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `components/search/` | `FilterChip.tsx`, `SearchFilters.tsx`, `SearchInput.tsx`, `SearchModal.tsx`, `SearchResults.tsx`, `filterHelpers.ts`, `useSearchFilters.ts` |
 
 ## Rules

@@ -1,4 +1,7 @@
-import { rankWithAi } from '@/src/features/search/services/aiRanking';
+import {
+  applyOrder,
+  rankWithAi,
+} from '@/src/features/search/services/aiRanking';
 import { rerankCandidates } from '@/src/features/search/services/reranker';
 import type { SearchResult } from '@/src/features/search';
 
@@ -47,6 +50,20 @@ describe('rankWithAi', () => {
     expect(ids(ranked)).toEqual(['t2', 't1']);
   });
 
+  it('lets the AI see Gmail results even with many local ones', async () => {
+    rerank.mockResolvedValue(new Map());
+    const local = Array.from({ length: 20 }, (_, i) =>
+      result(`l${i}`, -20 + i),
+    );
+    const remote = Array.from({ length: 8 }, (_, i) => result(`g${i}`, 0));
+
+    await rankWithAi('test', [...local, ...remote], jest.fn());
+
+    const candidates = ids(rerank.mock.calls.pop()[1]);
+    expect(candidates).toHaveLength(15);
+    expect(candidates.filter((id) => id.startsWith('g'))).toHaveLength(5);
+  });
+
   it('does not punish Gmail results for having no local score', async () => {
     rerank.mockResolvedValue(
       new Map([
@@ -62,5 +79,22 @@ describe('rankWithAi', () => {
     );
 
     expect(ids(ranked)[0]).toBe('gmail');
+  });
+});
+
+describe('applyOrder', () => {
+  it('orders current results, so a thread read meanwhile looks read', () => {
+    const current = [result('a', -2), result('b', -1)];
+
+    const ordered = applyOrder(current, ['b', 'a']);
+
+    expect(ids(ordered)).toEqual(['b', 'a']);
+    expect(ordered[1]).toBe(current[0]);
+  });
+
+  it('leaves results alone until an order is known', () => {
+    const current = [result('a', -2), result('b', -1)];
+
+    expect(applyOrder(current, undefined)).toBe(current);
   });
 });
