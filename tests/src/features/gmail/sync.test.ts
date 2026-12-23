@@ -53,6 +53,27 @@ describe('performIncrementalSync', () => {
     expect(result.synced_threads).toBe(1);
   });
 
+  it('reads every page of the history', async () => {
+    request
+      .mockResolvedValueOnce({
+        history: [changedThread('t1')],
+        historyId: '150',
+        nextPageToken: 'more',
+      })
+      .mockResolvedValueOnce({
+        history: [changedThread('t2')],
+        historyId: '200',
+      });
+    batch.mockResolvedValue({ threads: [], unresolvedIds: [] });
+
+    const result = await performIncrementalSync('acc', state);
+
+    expect(request.mock.calls[1][0]).toContain('pageToken=more');
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith('acc', ['t1', 't2']);
+    expect(result.new_sync_state.history_id).toBe('200');
+  });
+
   it('holds the history cursor when some threads are unavailable', async () => {
     batch.mockResolvedValue({ threads: [], unresolvedIds: ['t1'] });
 

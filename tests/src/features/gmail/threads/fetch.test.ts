@@ -14,7 +14,7 @@ jest.mock('@/src/shared/db/repositories/threads', () => ({
   deleteThread: jest.fn(),
   countExistingThreads: jest.fn(),
   filterNewProviderThreadIds: jest.fn(),
-  filterStaleProviderThreadIds: jest.fn((_: string, ids: string[]) => ids),
+  filterStaleProviderThreadIds: jest.fn(() => []),
 }));
 jest.mock('@/src/features/gmail/threads/transform', () => ({
   mapGmailThreadToEmailThread: (_: string, thread: { id: string }) => thread,
@@ -50,6 +50,15 @@ function respondWith(statusFor: (id: string, call: number) => number) {
 }
 
 describe('batchGetThreads', () => {
+  // Every other test relies on this too: the mock reports all threads as fresh.
+  it('fetches a changed thread even if it was synced moments ago', async () => {
+    respondWith(() => 200);
+
+    const { threads } = await batchGetThreads('acc', ['fresh']);
+
+    expect(threads.map((t) => t.id)).toEqual(['fresh']);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'warn').mockImplementation(() => {});

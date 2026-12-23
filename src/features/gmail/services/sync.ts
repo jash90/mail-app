@@ -33,6 +33,33 @@ const handleSyncError = (
   return result;
 };
 
+/** Read all changes since the given point, following every result page. */
+const fetchHistory = async (
+  startHistoryId: string,
+): Promise<{ history: GmailHistoryEvent[]; historyId: string }> => {
+  const history: GmailHistoryEvent[] = [];
+  let pageToken: string | undefined;
+  let historyId = startHistoryId;
+
+  do {
+    const params = new URLSearchParams({
+      startHistoryId,
+      ...(pageToken && { pageToken }),
+    });
+    const page = await gmailRequest<{
+      history?: GmailHistoryEvent[];
+      historyId: string;
+      nextPageToken?: string;
+    }>(`/history?${params}`);
+
+    history.push(...(page.history ?? []));
+    historyId = page.historyId;
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+
+  return { history, historyId };
+};
+
 export const performIncrementalSync = async (
   accountId: string,
   syncState: SyncState,
@@ -50,18 +77,13 @@ export const performIncrementalSync = async (
       return performFullSync(accountId);
     }
 
-    const response = await gmailRequest<{
-      history?: GmailHistoryEvent[];
-      historyId: string;
-      nextPageToken?: string;
-    }>(`/history?startHistoryId=${syncState.history_id}`);
-
+    const { history, historyId } = await fetchHistory(syncState.history_id);
     let isComplete = true;
 
-    if (response.history) {
+    if (history.length > 0) {
       const changedThreadIds = new Set<string>();
 
-      for (const event of response.history) {
+      for (const event of history) {
         event.messagesAdded?.forEach((m) => {
           changedThreadIds.add(m.message.threadId);
           result.synced_messages++;
@@ -87,7 +109,7 @@ export const performIncrementalSync = async (
     }
 
     // Moving the cursor past unavailable threads would skip their changes.
-    if (isComplete) result.new_sync_state.history_id = response.historyId;
+    if (isComplete) result.new_sync_state.history_id = historyId;
     result.new_sync_state.last_synced_at = new Date().toISOString();
 
     return result;

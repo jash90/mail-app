@@ -9,7 +9,6 @@ import {
   upsertThreads,
   countExistingThreads,
   filterNewProviderThreadIds,
-  filterStaleProviderThreadIds,
   deleteThread as deleteThreadDb,
 } from '@/src/shared/db/repositories/threads';
 import { mapGmailThreadToEmailThread } from './transform';
@@ -109,8 +108,7 @@ export const batchGetThreads = async (
   accountId: string,
   threadIds: string[],
 ): Promise<ThreadBatchResult> => {
-  // Skip threads updated within last 24h
-  let pending = filterStaleProviderThreadIds(accountId, threadIds);
+  let pending = threadIds;
   const fetched: EmailThread[] = [];
 
   for (let attempt = 0; attempt <= MAX_PART_RETRIES; attempt++) {

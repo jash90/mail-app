@@ -102,10 +102,10 @@ export function useThreadDetail(compositeId: string) {
 
   useEffect(() => {
     if (providerThreadId) {
-      markAsRead(providerThreadId).catch(() => {});
-      recordAction(accountId, providerThreadId, 'view');
+      markAsRead(compositeId).catch(() => {});
+      recordAction(accountId, compositeId, 'view');
     }
-  }, [providerThreadId, markAsRead, accountId]);
+  }, [compositeId, providerThreadId, markAsRead, accountId]);
 
   return {
     thread,

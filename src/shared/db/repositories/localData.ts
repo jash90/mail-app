@@ -2,6 +2,7 @@ import { expoDb } from '../client';
 
 const TABLES = [
   'ai_token_usage',
+  'user_actions',
   'summary_cache',
   'attachments',
   'message_recipients',
