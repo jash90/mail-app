@@ -37,6 +37,7 @@ export function useThreadDetail(compositeId: string) {
   const {
     data: messages,
     isLoading: messagesLoading,
+    isFetching: isRefreshing,
     isError: messagesError,
   } = useThreadMessages(accountId, providerThreadId);
 
@@ -113,6 +114,8 @@ export function useThreadDetail(compositeId: string) {
     messages,
     isLoading,
     isError,
+    isRefreshing,
+    isOutdated: messagesError && !isRefreshing,
     message,
     setMessage,
     replying,

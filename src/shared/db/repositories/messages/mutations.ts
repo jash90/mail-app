@@ -1,4 +1,4 @@
-import { eq, sql, and, like, inArray } from 'drizzle-orm';
+import { eq, sql, and, like, inArray, notInArray } from 'drizzle-orm';
 import { db } from '../../client';
 import { indexThreads } from '../search/indexing';
 import {
@@ -9,6 +9,21 @@ import {
 } from '../../schema';
 import type { EmailMessage, EmailParticipant } from '@/src/shared/types';
 import type { StatMessage } from '@/src/features/stats/types';
+
+/** Remove messages that are no longer part of the thread, e.g. sent drafts. */
+export function deleteMessagesNotIn(
+  threadId: string,
+  providerMessageIds: string[],
+): void {
+  db.delete(messages)
+    .where(
+      and(
+        eq(messages.threadId, threadId),
+        notInArray(messages.providerMessageId, providerMessageIds),
+      ),
+    )
+    .run();
+}
 
 /** Remove legacy stat messages with synthetic IDs (_stat_) to fix duplication. */
 export function purgeOldStatMessages(accountId: string): number {

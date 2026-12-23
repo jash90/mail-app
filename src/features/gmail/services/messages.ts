@@ -11,6 +11,7 @@ import {
   cleanSnippet,
 } from '../helpers';
 import {
+  deleteMessagesNotIn,
   getMessagesByThread,
   upsertMessages,
 } from '@/src/shared/db/repositories/messages';
@@ -41,6 +42,10 @@ export const getThreadMessages = async (
   // Persist to SQLite
   try {
     upsertMessages(valid);
+    deleteMessagesNotIn(
+      `${accountId}_${threadId}`,
+      thread.messages.map((m) => m.id),
+    );
   } catch {
     /* non-blocking */
   }

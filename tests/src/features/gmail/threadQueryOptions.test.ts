@@ -125,6 +125,19 @@ describe('threadMessagesQueryOptions', () => {
     expect(last.data?.map((m) => m.body.text)).toEqual(['first']);
   });
 
+  it('forgets messages that were deleted in Gmail', async () => {
+    upsertMessages([
+      savedMessage('m1', 'first'),
+      savedMessage('draft', 'old draft'),
+    ]);
+    request.mockResolvedValue(gmailThread('first'));
+    await observeMessages();
+
+    const { first } = await observeMessages(); // like after an app restart
+
+    expect(first.data?.map((m) => m.body.text)).toEqual(['first']);
+  });
+
   it('does not show messages saved without their text', async () => {
     upsertStatMessages('acc', 'acc_t1', 't1', [
       { id: 'm1', from: 'ola@example.com', to: [], cc: [], bcc: [], date: 1 },
