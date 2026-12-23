@@ -42,6 +42,8 @@ export default function ThreadScreen() {
     messages,
     isLoading,
     isError,
+    isRefreshing,
+    isOutdated,
     message,
     setMessage,
     replying,
@@ -51,6 +53,9 @@ export default function ThreadScreen() {
     handleReply,
     handleBack,
   } = detail;
+
+  // A newer reply may still be on its way, and it decides who gets the answer
+  const cannotReply = replying || isRefreshing;
 
   if (isLoading) {
     return (
@@ -91,6 +96,12 @@ export default function ThreadScreen() {
         </Pressable>
       </View>
 
+      {isOutdated && (
+        <Text className="px-4 pb-2 text-center text-xs text-amber-300">
+          Could not refresh. Newer replies may be missing.
+        </Text>
+      )}
+
       <ScrollView
         className="w-full flex-1 py-3"
         contentContainerStyle={scrollContentStyle}
@@ -123,8 +134,8 @@ export default function ThreadScreen() {
           <Pressable
             className="items-center justify-center rounded-4xl bg-black p-4"
             onPress={handleReply}
-            disabled={replying || !message.trim()}
-            style={{ opacity: replying || !message.trim() ? 0.5 : 1 }}
+            disabled={cannotReply || !message.trim()}
+            style={{ opacity: cannotReply || !message.trim() ? 0.5 : 1 }}
           >
             {replying ? (
               <ActivityIndicator size={24} color="white" />
@@ -135,8 +146,8 @@ export default function ThreadScreen() {
           <Pressable
             className="items-center justify-center rounded-4xl bg-black p-4"
             onPress={handleAIReply}
-            disabled={generatingAI}
-            style={{ opacity: generatingAI ? 0.5 : 1 }}
+            disabled={generatingAI || isRefreshing}
+            style={{ opacity: generatingAI || isRefreshing ? 0.5 : 1 }}
           >
             {generatingAI ? (
               <ActivityIndicator size={24} color="white" />

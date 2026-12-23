@@ -10,7 +10,11 @@ import {
   cleanHeaderText,
   cleanSnippet,
 } from '../helpers';
-import { upsertMessages } from '@/src/shared/db/repositories/messages';
+import {
+  deleteMessagesNotIn,
+  getMessagesByThread,
+  upsertMessages,
+} from '@/src/shared/db/repositories/messages';
 
 export const getMessage = async (
   accountId: string,
@@ -37,12 +41,31 @@ export const getThreadMessages = async (
 
   // Persist to SQLite
   try {
+    // Deleted first, because saving updates the search index of the thread
+    deleteMessagesNotIn(
+      `${accountId}_${threadId}`,
+      thread.messages.map((m) => m.id),
+    );
     upsertMessages(valid);
   } catch {
     /* non-blocking */
   }
 
   return valid;
+};
+
+/**
+ * Messages saved when the thread was last opened. Statistics save messages
+ * without their text; those are left out.
+ */
+export const getSavedThreadMessages = (
+  accountId: string,
+  threadId: string,
+): EmailMessage[] | undefined => {
+  const saved = getMessagesByThread(`${accountId}_${threadId}`).filter(
+    ({ body }) => body.text || body.html,
+  );
+  return saved.length > 0 ? saved : undefined;
 };
 
 export const parseGmailMessage = (

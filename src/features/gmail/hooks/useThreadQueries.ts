@@ -1,7 +1,9 @@
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { gmailKeys } from '../services/queryKeys';
-import { getThread } from '../threads';
-import { getThreadMessages } from '../services/messages';
+import {
+  threadMessagesQueryOptions,
+  threadQueryOptions,
+} from '../services/threadQueryOptions';
 import { getThreadsPaginated } from '@/src/shared/db/repositories/threads';
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
@@ -28,14 +30,12 @@ export const useThreads = (accountId: string, labelIds: string[] = ['INBOX']) =>
 
 export const useThread = (accountId: string, threadId: string) =>
   useQuery({
-    queryKey: gmailKeys.thread(accountId, threadId),
-    queryFn: () => getThread(accountId, threadId),
+    ...threadQueryOptions(accountId, threadId),
     enabled: !!accountId && !!threadId,
   });
 
 export const useThreadMessages = (accountId: string, threadId: string) =>
   useQuery({
-    queryKey: gmailKeys.messages(accountId, threadId),
-    queryFn: () => getThreadMessages(accountId, threadId),
+    ...threadMessagesQueryOptions(accountId, threadId),
     enabled: !!accountId && !!threadId,
   });
