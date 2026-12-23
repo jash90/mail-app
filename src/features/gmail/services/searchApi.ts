@@ -1,7 +1,8 @@
 import { gmailRequest } from './api';
-import { mapGmailThreadToEmailThread } from '../threads';
-import type { GmailThread } from '../types';
+import { batchGetThreads } from '../threads';
 import { getLabels } from '@/src/shared/db/repositories/labels';
+import { getThreadsByProviderIds } from '@/src/shared/db/repositories/threads';
+import type { EmailThread } from '@/src/shared/types';
 import type { QuickFilters, SearchResult } from '@/src/shared/types/search';
 
 const MAX_RESULTS = 20;
@@ -20,7 +21,7 @@ function buildGmailQuery(
   if (filters.isUnread) parts.push('is:unread');
   if (filters.isStarred) parts.push('is:starred');
   if (filters.isNewsletter) parts.push('category:promotions');
-  // isAutoReply has no Gmail q equivalent — ignored server-side
+  // isAutoReply has no Gmail q equivalent — filtered after the search
 
   if (filters.timeRange && filters.timeRange !== 'all') {
     const timeMap = { week: '7d', month: '1m', year: '1y' } as const;
@@ -42,13 +43,9 @@ function buildGmailQuery(
   return parts.join(' ');
 }
 
-const THREAD_METADATA_PARAMS =
-  'format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date&metadataHeaders=List-Id&metadataHeaders=List-Unsubscribe&metadataHeaders=Auto-Submitted';
-
 /**
- * Search via Gmail API — used when local FTS index is incomplete.
- * Uses Gmail's `q` parameter for server-side search.
- * Fetches each thread individually to always get fresh metadata.
+ * Search the whole mailbox on Gmail's side, including archived mail and message
+ * bodies. Only threads that are not saved yet are downloaded.
  */
 export async function searchViaGmailApi(
   accountId: string,
@@ -57,44 +54,31 @@ export async function searchViaGmailApi(
 ): Promise<SearchResult[]> {
   if (!query || query.trim().length < 3) return [];
 
-  try {
-    const gmailQuery = buildGmailQuery(query, filters, accountId);
+  const params = new URLSearchParams({
+    q: buildGmailQuery(query, filters, accountId),
+    maxResults: String(MAX_RESULTS),
+  });
+  const response = await gmailRequest<{ threads?: { id: string }[] }>(
+    `/threads?${params}`,
+  );
+  const ids = response.threads?.map((t) => t.id) ?? [];
+  if (ids.length === 0) return [];
 
-    const params = new URLSearchParams({
-      q: gmailQuery,
-      maxResults: String(MAX_RESULTS),
-    });
-
-    const listResponse = await gmailRequest<{
-      threads?: Array<{ id: string }>;
-    }>(`/threads?${params}`);
-
-    if (!listResponse.threads || listResponse.threads.length === 0) return [];
-
-    // Fetch threads in parallel (always fresh, no stale-skip)
-    const fetches = listResponse.threads.map(async ({ id }, i) => {
-      try {
-        const thread = await gmailRequest<GmailThread>(
-          `/threads/${id}?${THREAD_METADATA_PARAMS}`,
-        );
-        const mapped = mapGmailThreadToEmailThread(accountId, thread);
-        if (mapped) {
-          return {
-            thread: mapped,
-            ftsScore: 0,
-            finalScore: MAX_RESULTS - i,
-          } as SearchResult;
-        }
-      } catch (e) {
-        console.warn(`[gmailApiSearch] Failed to fetch thread ${id}:`, e);
-      }
-      return null;
-    });
-
-    const results = await Promise.all(fetches);
-    return results.filter((r): r is SearchResult => r !== null);
-  } catch (e) {
-    console.warn('[gmailApiSearch] Gmail API search failed:', e);
-    return [];
+  const byId = new Map(
+    getThreadsByProviderIds(accountId, ids).map((t) => [
+      t.provider_thread_id,
+      t,
+    ]),
+  );
+  const missingIds = ids.filter((id) => !byId.has(id));
+  if (missingIds.length > 0) {
+    const { threads } = await batchGetThreads(accountId, missingIds);
+    threads.forEach((t) => byId.set(t.provider_thread_id, t));
   }
+
+  return ids
+    .map((id) => byId.get(id))
+    .filter((t): t is EmailThread => !!t)
+    .filter((t) => !filters.isAutoReply || t.is_auto_reply)
+    .map((thread) => ({ thread, ftsScore: 0, finalScore: 0 }));
 }

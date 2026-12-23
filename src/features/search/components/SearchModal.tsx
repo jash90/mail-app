@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
-import { useLabels, useSearchThreads, isSyncReady } from '@/src/features/gmail';
+import { useLabels, useSearchThreads } from '@/src/features/gmail';
 import { getProvider } from '@/src/features/ai';
 import type { SearchParams } from '@/src/features/search';
 import type { EmailLabel } from '@/src/shared/types';
@@ -54,32 +54,22 @@ export default function SearchModal({
   } = useSearchFilters();
   const [filtersExpanded, setFiltersExpanded] = useState(true);
 
-  // Check if local data is sufficient for FTS search
-  const syncReady = isSyncReady(accountId);
-  const useGmailApi = !syncReady;
-
   // Build search params
   const searchParams = useMemo<SearchParams>(
-    () => ({
-      query: debouncedQuery,
-      filters,
-      importanceMap: useGmailApi ? undefined : importanceMap,
-      useGmailApi,
-    }),
-    [debouncedQuery, filters, importanceMap, useGmailApi],
+    () => ({ query: debouncedQuery, filters, importanceMap }),
+    [debouncedQuery, filters, importanceMap],
   );
 
-  const {
-    data: results,
-    isLoading,
-    isFetching,
-  } = useSearchThreads(accountId, searchParams, (messages) =>
-    getProvider().generate(
-      messages as {
-        role: 'system' | 'user' | 'assistant';
-        content: string;
-      }[],
-    ),
+  const { results, isSearchingGmail, isGmailUnavailable } = useSearchThreads(
+    accountId,
+    searchParams,
+    (messages) =>
+      getProvider().generate(
+        messages as {
+          role: 'system' | 'user' | 'assistant';
+          content: string;
+        }[],
+      ),
   );
   const { data: labelList } = useLabels(accountId) as {
     data: EmailLabel[] | undefined;
@@ -111,7 +101,6 @@ export default function SearchModal({
     [onClose, router],
   );
 
-  const threads = results ?? [];
   const hasQuery = debouncedQuery.length >= 3;
 
   return (
@@ -133,20 +122,11 @@ export default function SearchModal({
 
         <SearchInput ref={inputRef} value={query} onChangeText={setQuery} />
 
-        {/* Gmail API mode indicator */}
-        {useGmailApi && (
-          <View className="mb-2 flex-row items-center gap-1.5 rounded-lg bg-indigo-500/15 px-2.5 py-1.5">
-            <Text className="text-[10px]">☁️</Text>
-            <Text className="text-[10px] text-indigo-400">Online search</Text>
-          </View>
-        )}
-
         <SearchFilters
           filters={filters}
           expanded={filtersExpanded}
           onToggleExpanded={() => setFiltersExpanded((v) => !v)}
           activeFilterCount={activeFilterCount}
-          useGmailApi={useGmailApi}
           labelList={labelList}
           onToggleFilter={toggleFilter}
           onSetTimeRange={setTimeRange}
@@ -155,10 +135,10 @@ export default function SearchModal({
 
         <View className="flex-1">
           <SearchResults
-            results={threads}
+            results={results}
             hasQuery={hasQuery}
-            isLoading={isLoading || isFetching}
-            useGmailApi={useGmailApi}
+            isSearchingGmail={isSearchingGmail}
+            isGmailUnavailable={isGmailUnavailable}
             importanceMap={importanceMap}
             onThreadPress={handleThreadPress}
           />

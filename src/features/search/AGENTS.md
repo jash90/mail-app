@@ -11,17 +11,18 @@
 
 | Direction | What | Via |
 |-----------|------|-----|
-| `search` → `gmail` | `searchViaGmailApi` | `@/features/gmail/searchApi` |
-| `gmail` → `search` | `hybridSearch`, `GenerateFn`, search types | `@/features/search` |
+| `gmail` → `search` | `searchLocalMail`, `mergeResults`, `rankWithAi`, `GenerateFn`, search types | `@/features/search` |
 
-Bidirectional with gmail: search uses gmail's API, gmail uses search's ranking.
+The `useSearchThreads` hook in gmail combines both sources: local results first, then Gmail's, then the AI order.
 
 ## Structure
 
 ```
 features/search/
-├── hybridSearch.ts     # Service: merges FTS5 + Gmail API results with BM25 reranking
-├── reranker.ts         # Service: BM25 scoring with optional AI reranking
+├── services/localSearch.ts   # FTS5 search with quick filters, a few milliseconds
+├── services/mergeResults.ts  # Local results first, Gmail results appended
+├── services/aiRanking.ts     # Final order from AI, text match and sender importance
+├── services/reranker.ts      # AI relevance scores
 ├── types.ts            # SearchParams, SearchResult, QuickFilters, FTSMatch
 └── index.ts            # Public barrel
 ```
@@ -29,9 +30,9 @@ features/search/
 ## Architecture
 
 1. **FTS5 index** (`db/repositories/search/`) — Local SQLite full-text search
-2. **Gmail API search** — Uses `searchViaGmailApi` from `features/gmail`
-3. **Hybrid merge** (`hybridSearch.ts`) — Combines local + remote, deduplicates
-4. **Reranker** (`reranker.ts`) — BM25 + optional AI reranking
+2. **Gmail API search** — `searchViaGmailApi` in `features/gmail` covers archived mail and message bodies; it downloads only threads that are not saved yet
+3. **Merge** (`mergeResults.ts`) — Combines local + remote, deduplicates, never moves visible results
+4. **Ranking** (`aiRanking.ts`) — Runs in the background and must not block results
 
 ## Components (currently in `components/search/`)
 
@@ -44,7 +45,7 @@ Legacy — migrate on touch to `features/search/components/`:
 ## Rules
 
 - Search never modifies Gmail data — it only reads
-- FTS indexing is triggered by sync, not by search itself
+- Saving a thread updates its FTS entry; search only rebuilds an empty index
 - `searchViaGmailApi` goes through the centralized rate limiter (handled in gmail feature)
 - Never import AI or TTS modules from this feature directly
 - Reranking receives a `GenerateFn` injection (Dependency Inversion) — no direct AI provider import

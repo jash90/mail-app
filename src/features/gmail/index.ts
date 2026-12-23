@@ -61,7 +61,6 @@ export {
   useDeleteThread,
   useSearchThreads,
   useSearchContacts,
-  isSyncReady,
   useContactAutocomplete,
 } from './hooks/index';
 export type {

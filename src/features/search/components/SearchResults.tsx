@@ -8,8 +8,8 @@ import type { SearchResult } from '@/src/features/search';
 interface SearchResultsProps {
   results: SearchResult[];
   hasQuery: boolean;
-  isLoading: boolean;
-  useGmailApi: boolean;
+  isSearchingGmail: boolean;
+  isGmailUnavailable: boolean;
   importanceMap?: Map<string, number>;
   onThreadPress: (id: string) => void;
 }
@@ -17,8 +17,8 @@ interface SearchResultsProps {
 export default function SearchResults({
   results,
   hasQuery,
-  isLoading,
-  useGmailApi,
+  isSearchingGmail,
+  isGmailUnavailable,
   importanceMap,
   onThreadPress,
 }: SearchResultsProps) {
@@ -33,48 +33,50 @@ export default function SearchResults({
     [importanceMap, onThreadPress],
   );
 
-  if (isLoading) {
+  if (!hasQuery) {
     return (
       <View className="items-center py-8">
-        <ActivityIndicator color="white" />
-        <Text className="mt-2 text-xs text-gray-500">
-          {useGmailApi ? 'Searching Gmail...' : 'AI analyzing results...'}
+        <Text className="text-sm text-gray-600">Type to search</Text>
+      </View>
+    );
+  }
+
+  const status = isSearchingGmail
+    ? 'Searching all mail…'
+    : isGmailUnavailable
+      ? 'Gmail is unavailable. Showing saved mail only.'
+      : null;
+
+  if (results.length === 0) {
+    return (
+      <View className="items-center py-8">
+        {isSearchingGmail && <ActivityIndicator color="white" />}
+        <Text className="mt-2 text-sm text-gray-400">
+          {status ?? 'No results'}
         </Text>
       </View>
     );
   }
 
-  if (hasQuery && results.length === 0) {
-    return (
-      <View className="items-center py-8">
-        <Text className="text-gray-500">No results</Text>
-      </View>
-    );
-  }
-
-  if (hasQuery) {
-    return (
-      <View className="flex-1">
-        <FlashList
-          data={results}
-          keyExtractor={(item: SearchResult) => item.thread.id}
-          renderItem={renderItem}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            <Text className="mb-2 text-xs text-gray-500">
-              {results.length} {results.length === 1 ? 'result' : 'results'}
-              {!useGmailApi ? ' • AI ✨' : ''}
-              {useGmailApi ? ' • ☁️ Gmail' : ''}
-            </Text>
-          }
-        />
-      </View>
-    );
-  }
-
   return (
-    <View className="items-center py-8">
-      <Text className="text-sm text-gray-600">Type to search</Text>
+    <View className="flex-1">
+      <FlashList
+        data={results}
+        keyExtractor={(item: SearchResult) => item.thread.id}
+        renderItem={renderItem}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View className="mb-2 flex-row items-center gap-2">
+            <Text className="text-xs text-gray-400">
+              {results.length} {results.length === 1 ? 'result' : 'results'}
+              {status ? ` • ${status}` : ''}
+            </Text>
+            {isSearchingGmail && (
+              <ActivityIndicator size="small" color="#818cf8" />
+            )}
+          </View>
+        }
+      />
     </View>
   );
 }

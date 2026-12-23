@@ -1,4 +1,5 @@
 import { searchViaGmailApi } from '@/src/features/gmail/services/searchApi';
+import { getLabels } from '@/src/shared/db/repositories/labels';
 
 // ── Mocks ─────────────────────────────────────────────────────────────
 
@@ -8,27 +9,40 @@ jest.mock('@/src/features/gmail/services/api', () => ({
   gmailRequest: (...args: unknown[]) => mockGmailRequest(...args),
 }));
 
+const makeThread = (id: string, over = {}) => ({
+  id: `acc1_${id}`,
+  provider_thread_id: id,
+  subject: `Subject ${id}`,
+  participants: [{ email: 'test@test.com', name: 'Test' }],
+  ...over,
+});
+
+const mockBatchGetThreads = jest.fn();
 jest.mock('@/src/features/gmail/threads', () => ({
-  mapGmailThreadToEmailThread: jest.fn(
-    (_accountId: string, thread: { id: string }) => ({
-      id: thread.id,
-      subject: `Subject ${thread.id}`,
-      snippet: 'snippet',
-      label_ids: ['INBOX'],
-      participants: [{ email: 'test@test.com', name: 'Test' }],
-    }),
-  ),
+  batchGetThreads: (...args: unknown[]) => mockBatchGetThreads(...args),
+}));
+
+const mockGetThreadsByProviderIds = jest.fn();
+jest.mock('@/src/shared/db/repositories/threads', () => ({
+  getThreadsByProviderIds: (...args: unknown[]) =>
+    mockGetThreadsByProviderIds(...args),
 }));
 
 jest.mock('@/src/shared/db/repositories/labels', () => ({
-  getLabels: jest.fn(() => [
-    { id: 'Label_1', name: 'Work' },
-    { id: 'Label_2', name: 'Personal Projects' },
-  ]),
+  getLabels: jest.fn(),
 }));
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
+  (getLabels as jest.Mock).mockReturnValue([
+    { id: 'Label_1', name: 'Work' },
+    { id: 'Label_2', name: 'Personal Projects' },
+  ]);
+  mockGetThreadsByProviderIds.mockReturnValue([]);
+  mockBatchGetThreads.mockImplementation(async (_: string, ids: string[]) => ({
+    threads: ids.map((id) => makeThread(id)),
+    unresolvedIds: [],
+  }));
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────
@@ -45,56 +59,62 @@ describe('searchViaGmailApi', () => {
     expect(results).toEqual([]);
   });
 
-  it('fetches threads from Gmail API and maps them', async () => {
-    mockGmailRequest
-      .mockResolvedValueOnce({ threads: [{ id: 't1' }, { id: 't2' }] })
-      .mockResolvedValueOnce({ id: 't1', messages: [] })
-      .mockResolvedValueOnce({ id: 't2', messages: [] });
-
-    const results = await searchViaGmailApi('acc1', 'meeting notes');
-
-    expect(results).toHaveLength(2);
-    expect(results[0]!.thread.id).toBe('t1');
-    expect(results[1]!.thread.id).toBe('t2');
-  });
-
-  it('assigns descending finalScore based on position', async () => {
-    mockGmailRequest
-      .mockResolvedValueOnce({
-        threads: [{ id: 't1' }, { id: 't2' }, { id: 't3' }],
-      })
-      .mockResolvedValue({ id: 'tx', messages: [] });
-
-    const results = await searchViaGmailApi('acc1', 'project update');
-
-    expect(results[0]!.finalScore).toBeGreaterThan(results[1]!.finalScore);
-    expect(results[1]!.finalScore).toBeGreaterThan(results[2]!.finalScore);
-  });
-
-  it('returns empty array when API returns no threads', async () => {
-    mockGmailRequest.mockResolvedValueOnce({ threads: undefined });
-
-    const results = await searchViaGmailApi('acc1', 'nonexistent query');
-    expect(results).toEqual([]);
-  });
-
-  it('skips individual thread fetch failures', async () => {
-    mockGmailRequest
-      .mockResolvedValueOnce({ threads: [{ id: 't1' }, { id: 't2' }] })
-      .mockRejectedValueOnce(new Error('rate limited'))
-      .mockResolvedValueOnce({ id: 't2', messages: [] });
+  it('returns results in the order Gmail ranked them', async () => {
+    mockGmailRequest.mockResolvedValue({
+      threads: [{ id: 't1' }, { id: 't2' }, { id: 't3' }],
+    });
+    mockGetThreadsByProviderIds.mockReturnValue([makeThread('t2')]);
 
     const results = await searchViaGmailApi('acc1', 'test query');
 
-    expect(results).toHaveLength(1);
-    expect(results[0]!.thread.id).toBe('t2');
+    expect(results.map((r) => r.thread.provider_thread_id)).toEqual([
+      't1',
+      't2',
+      't3',
+    ]);
   });
 
-  it('returns empty array on complete API failure', async () => {
-    mockGmailRequest.mockRejectedValueOnce(new Error('network error'));
+  it('downloads only the threads that are not saved yet', async () => {
+    mockGmailRequest.mockResolvedValue({
+      threads: [{ id: 'saved' }, { id: 'archived' }],
+    });
+    mockGetThreadsByProviderIds.mockReturnValue([makeThread('saved')]);
 
-    const results = await searchViaGmailApi('acc1', 'test query');
-    expect(results).toEqual([]);
+    await searchViaGmailApi('acc1', 'test query');
+
+    expect(mockBatchGetThreads).toHaveBeenCalledWith('acc1', ['archived']);
+    expect(mockGmailRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns empty array when Gmail finds nothing', async () => {
+    mockGmailRequest.mockResolvedValue({});
+
+    expect(await searchViaGmailApi('acc1', 'no match')).toEqual([]);
+    expect(mockBatchGetThreads).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure, so the screen can say results are incomplete', async () => {
+    mockGmailRequest.mockRejectedValue(new Error('network error'));
+
+    await expect(searchViaGmailApi('acc1', 'test query')).rejects.toThrow(
+      'network error',
+    );
+  });
+
+  it('filters auto-replies itself, because Gmail cannot', async () => {
+    mockGmailRequest.mockResolvedValue({
+      threads: [{ id: 'auto' }, { id: 'human' }],
+    });
+    mockGetThreadsByProviderIds.mockReturnValue([
+      makeThread('auto', { is_auto_reply: true }),
+      makeThread('human', { is_auto_reply: false }),
+    ]);
+
+    const results = await searchViaGmailApi('acc1', 'test', {
+      isAutoReply: true,
+    });
+
+    expect(results.map((r) => r.thread.provider_thread_id)).toEqual(['auto']);
   });
 
   it('applies isUnread filter to Gmail query', async () => {
