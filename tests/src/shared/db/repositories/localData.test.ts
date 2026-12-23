@@ -50,6 +50,17 @@ describe('clearLocalData', () => {
     expect(count('email_fts')).toBe(0);
   });
 
+  it('forgets which senders were read', () => {
+    sqlite.exec(
+      `INSERT INTO user_actions (account_id, contact_email, action_type, created_at)
+       VALUES ('acc', 'ola@example.com', 'view', '2026-01-01')`,
+    );
+
+    clearLocalData();
+
+    expect(count('user_actions')).toBe(0);
+  });
+
   it('empties the search index before the threads', () => {
     // The delete trigger scans the whole index once per thread, so clearing a
     // full index thread by thread takes minutes on a large mailbox.

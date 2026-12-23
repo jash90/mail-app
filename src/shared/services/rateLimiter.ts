@@ -13,9 +13,12 @@ export class RetryableError extends Error {
 }
 
 export class NonRetryableError extends Error {
-  constructor(message: string) {
+  /** HTTP status, when the error comes from a response. */
+  status?: number;
+  constructor(message: string, status?: number) {
     super(message);
     this.name = 'NonRetryableError';
+    this.status = status;
   }
 }
 

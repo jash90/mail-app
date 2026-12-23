@@ -14,7 +14,7 @@ type ActionType =
 
 /**
  * Record a user action against a contact (resolved from threadId).
- * Fire-and-forget — failures are silently ignored.
+ * `threadId` is the internal ID ("accountId_providerThreadId").
  */
 export function recordAction(
   accountId: string,
@@ -23,7 +23,10 @@ export function recordAction(
 ): void {
   const senderMap = getSenderEmails([threadId]);
   const contactEmail = senderMap.get(threadId);
-  if (!contactEmail) return;
+  if (!contactEmail) {
+    console.warn(`[recordAction] No sender found for thread ${threadId}`);
+    return;
+  }
 
   db.insert(userActions)
     .values({

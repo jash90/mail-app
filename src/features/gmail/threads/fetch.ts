@@ -9,7 +9,6 @@ import {
   upsertThreads,
   countExistingThreads,
   filterNewProviderThreadIds,
-  filterStaleProviderThreadIds,
   deleteThread as deleteThreadDb,
 } from '@/src/shared/db/repositories/threads';
 import { mapGmailThreadToEmailThread } from './transform';
@@ -109,8 +108,7 @@ export const batchGetThreads = async (
   accountId: string,
   threadIds: string[],
 ): Promise<ThreadBatchResult> => {
-  // Skip threads updated within last 24h
-  let pending = filterStaleProviderThreadIds(accountId, threadIds);
+  let pending = threadIds;
   const fetched: EmailThread[] = [];
 
   for (let attempt = 0; attempt <= MAX_PART_RETRIES; attempt++) {
@@ -137,7 +135,14 @@ export const batchGetThreads = async (
 export const listThreads = async (
   accountId: string,
   labelIds: string[] = ['INBOX'],
-  pagination?: CursorPagination,
+  {
+    cursor,
+    limit = 50,
+    refreshKnown = false,
+  }: CursorPagination & {
+    /** Also fetch threads that already exist locally. */
+    refreshKnown?: boolean;
+  } = {},
 ): Promise<{
   threads: EmailThread[];
   nextPageToken?: string;
@@ -145,8 +150,8 @@ export const listThreads = async (
   isComplete: boolean;
 }> => {
   const params = new URLSearchParams({
-    maxResults: String(pagination?.limit || 50),
-    ...(pagination?.cursor && { pageToken: pagination.cursor }),
+    maxResults: String(limit),
+    ...(cursor && { pageToken: cursor }),
   });
   for (const id of labelIds) {
     params.append('labelIds', id);
@@ -164,7 +169,10 @@ export const listThreads = async (
   const allThreadIds = response.threads.map((t) => t.id);
 
   // Fast path: single COUNT(*) — if all threads exist locally, skip batch entirely
-  if (countExistingThreads(accountId, allThreadIds) === allThreadIds.length) {
+  if (
+    !refreshKnown &&
+    countExistingThreads(accountId, allThreadIds) === allThreadIds.length
+  ) {
     return {
       threads: [],
       nextPageToken: response.nextPageToken,
@@ -172,10 +180,12 @@ export const listThreads = async (
     };
   }
 
-  const newThreadIds = filterNewProviderThreadIds(accountId, allThreadIds);
+  const idsToFetch = refreshKnown
+    ? allThreadIds
+    : filterNewProviderThreadIds(accountId, allThreadIds);
   const { threads, unresolvedIds } = await batchGetThreads(
     accountId,
-    newThreadIds,
+    idsToFetch,
   );
 
   return {
