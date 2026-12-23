@@ -1,5 +1,6 @@
 import { eq, sql, and, like, inArray } from 'drizzle-orm';
 import { db } from '../../client';
+import { indexThreads } from '../search/indexing';
 import {
   messages,
   messageRecipients,
@@ -132,6 +133,9 @@ export function upsertMessages(messageList: EmailMessage[]): void {
         .run();
     }
   });
+
+  // Recipients are part of the search index
+  indexThreads(messageList.map((msg) => msg.thread_id));
 }
 
 /**

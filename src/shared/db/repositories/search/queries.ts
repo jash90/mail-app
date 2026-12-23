@@ -29,10 +29,7 @@ export function searchFTS(query: string, limit: number = 50): FTSMatch[] {
 /** Check if FTS index has any data. */
 export function isFTSIndexEmpty(): boolean {
   try {
-    const row = db.get<{ cnt: number }>(
-      sql`SELECT COUNT(*) as cnt FROM email_fts`,
-    );
-    return (row?.cnt ?? 0) === 0;
+    return !db.get(sql`SELECT rowid FROM email_fts LIMIT 1`);
   } catch {
     return true;
   }
@@ -54,6 +51,8 @@ export function sanitizeFTSQuery(input: string): string {
   const tokens = input
     .trim()
     .replace(/['"()*:^~]/g, '') // strip FTS5 special chars
+    .replace(/ł/g, 'l') // indexed text is folded the same way
+    .replace(/Ł/g, 'L')
     .split(/\s+/)
     .filter((t) => t.length >= 2);
 

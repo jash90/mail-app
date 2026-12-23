@@ -158,6 +158,13 @@ export function createTestDb() {
     CREATE INDEX IF NOT EXISTS idx_user_actions_type ON user_actions(action_type);
   `);
 
+  sqlite.exec(`
+    CREATE VIRTUAL TABLE email_fts USING fts5(
+      thread_id UNINDEXED, subject, snippet, from_name, from_email,
+      to_emails, label_names, tokenize='unicode61'
+    );
+  `);
+
   const testDb = drizzle(sqlite, { schema });
   return { db: testDb, sqlite };
 }

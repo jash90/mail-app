@@ -1,7 +1,4 @@
-import {
-  hybridSearch,
-  resetFTSVerification,
-} from '@/src/features/search/services/hybridSearch';
+import { hybridSearch } from '@/src/features/search/services/hybridSearch';
 
 // ── Mocks ─────────────────────────────────────────────────────────────
 
@@ -48,7 +45,6 @@ function makeThread(id: string, email = 'user@test.com') {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  resetFTSVerification();
   mockIsFTSIndexEmpty.mockReturnValue(false);
 });
 
@@ -72,16 +68,16 @@ describe('hybridSearch', () => {
     expect(mockSearchFTS).not.toHaveBeenCalled();
   });
 
-  it('rebuilds FTS index if empty (once)', async () => {
+  it('rebuilds the FTS index if it is empty', async () => {
     mockIsFTSIndexEmpty.mockReturnValueOnce(true);
     mockSearchFTS.mockReturnValue([]);
 
     await hybridSearch('acc1', { query: 'test', filters: {} });
 
-    expect(mockRebuildFTSIndex).toHaveBeenCalledWith('acc1');
+    expect(mockRebuildFTSIndex).toHaveBeenCalledTimes(1);
   });
 
-  it('does not rebuild FTS index on second call', async () => {
+  it('does not rebuild an index that has entries', async () => {
     mockIsFTSIndexEmpty.mockReturnValue(false);
     mockSearchFTS.mockReturnValue([]);
 

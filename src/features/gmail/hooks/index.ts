@@ -9,12 +9,7 @@ export {
   useDeleteThread,
 } from './useThreadMutations';
 export { useSendEmail, useSendReply } from './useSendHooks';
-export {
-  useSync,
-  useSyncNextPage,
-  isSyncReady,
-  createUseSync,
-} from './useSyncHooks';
+export { useSync, useSyncNextPage, isSyncReady } from './useSyncHooks';
 export { useSearchThreads, useSearchContacts } from './useSearchHooks';
 export { useLabels } from './useLabelsHook';
 

@@ -11,14 +11,6 @@ import { searchViaGmailApi } from '@/src/features/gmail/services/searchApi';
 const FTS_CANDIDATE_LIMIT = 50;
 const FINAL_RESULT_LIMIT = 20;
 
-/** Module-level flag to avoid checking FTS emptiness on every search. */
-let ftsIndexVerified = false;
-
-/** Reset the FTS verification flag (call after sync rebuild). */
-export function resetFTSVerification() {
-  ftsIndexVerified = false;
-}
-
 /**
  * Hybrid search pipeline:
  * 1. FTS5 preselekcja — BM25 ranked candidates
@@ -34,13 +26,8 @@ export async function hybridSearch(
     return searchViaGmailApi(accountId, params.query, params.filters);
   }
 
-  // Step 0: Ensure FTS index is populated (lazy rebuild if empty, checked once)
-  if (!ftsIndexVerified) {
-    if (isFTSIndexEmpty()) {
-      rebuildFTSIndex(accountId);
-    }
-    ftsIndexVerified = true;
-  }
+  // Safety net: saving threads keeps the index up to date
+  if (isFTSIndexEmpty()) rebuildFTSIndex();
 
   // Step 1: FTS5 full-text search
   const ftsResults = searchFTS(params.query, FTS_CANDIDATE_LIMIT);

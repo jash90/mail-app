@@ -3,7 +3,6 @@ import {
   stopSyncManager,
   triggerManualSync,
   getSyncManagerStatus,
-  setOnFtsRebuilt,
 } from '@/src/features/gmail/services/syncManager';
 
 // ── Mocks ─────────────────────────────────────────────────────────────
@@ -26,16 +25,6 @@ jest.mock('@/src/shared/db/repositories/syncState', () => ({
   getSyncState: (...args: unknown[]) => mockGetSyncState(...args),
   upsertSyncState: (...args: unknown[]) => mockUpsertSyncState(...args),
 }));
-
-jest.mock('@/src/shared/db/repositories/search', () => ({
-  rebuildFTSIndex: jest.fn(),
-}));
-
-jest.mock('@/src/features/search', () => ({
-  resetFTSVerification: jest.fn(),
-}));
-
-const mockOnFtsRebuilt = jest.fn();
 
 const mockInvalidateQueries = jest.fn();
 
@@ -87,7 +76,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
   appStateCallback = null;
-  setOnFtsRebuilt(mockOnFtsRebuilt);
   stopSyncManager();
 });
 

@@ -1,6 +1,7 @@
 import type { EmailThread } from '@/src/shared/types';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../client';
+import { indexThreads } from '../search/indexing';
 import {
   labels,
   participants,
@@ -109,4 +110,5 @@ export function upsertThreads(threadList: EmailThread[]): void {
       }
     }
   });
+  indexThreads(threadList.map((t) => t.id));
 }
