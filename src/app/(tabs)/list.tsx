@@ -7,8 +7,11 @@ import {
 import { fixTextEncoding } from '@/src/features/gmail';
 import EmailComponent from '@/src/features/gmail/components/EmailComponent';
 import FolderPickerModal from '@/src/features/gmail/components/FolderPickerModal';
+import InboxLayoutToggle from '@/src/features/gmail/components/InboxLayoutToggle';
+import InboxTiles from '@/src/features/gmail/components/InboxTiles';
 import SelectionActionBar from '@/src/features/gmail/components/SelectionActionBar';
 import { useInboxData } from '@/src/features/gmail/hooks/useInboxData';
+import { useInboxTiles } from '@/src/features/gmail/hooks/useInboxTiles';
 import { useThreadSelection } from '@/src/features/gmail/hooks/useThreadSelection';
 import { SearchModal } from '@/src/features/search/components';
 import { useContactImportance } from '@/src/features/stats';
@@ -19,6 +22,7 @@ import { getLabelDisplayName } from '@/src/shared/services/labelUtils';
 import { analytics } from '@/src/shared/services/analytics';
 import { threadToEmailProps } from '@/src/shared/services/threadTransform';
 import { useAuthStore } from '@/src/shared/store/authStore';
+import { useInboxLayoutStore } from '@/src/shared/store/inboxLayoutStore';
 import type { EmailThread } from '@/src/shared/types';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
 import { FlashList } from '@shopify/flash-list';
@@ -44,6 +48,12 @@ export default function ListScreen() {
   const selection = useThreadSelection(accountId, inbox.selectedLabel);
 
   const { data: importanceMap } = useContactImportance(accountId, userEmail);
+
+  const showTiles = useInboxLayoutStore((s) => s.layout === 'tiles');
+  const tiles = useInboxTiles(accountId, userEmail, inbox.threads, {
+    enabled: showTiles,
+    isComplete: !inbox.hasNextPage,
+  });
 
   const unreadThreads = useMemo(
     () => inbox.threads.filter((t) => !t.is_read),
@@ -159,6 +169,24 @@ export default function ListScreen() {
     );
   }
 
+  const listProps = {
+    refreshControl: (
+      <RefreshControl
+        refreshing={isRefreshing}
+        onRefresh={handleRefresh}
+        tintColor="white"
+        colors={['white']}
+      />
+    ),
+    onEndReached: handleEndReached,
+    onEndReachedThreshold: 0.5,
+    ListFooterComponent: isFetchingNextPage ? (
+      <View className="py-4">
+        <ActivityIndicator color="white" />
+      </View>
+    ) : null,
+  };
+
   return (
     <StyledSafeAreaView className="flex-1 bg-black p-4" edges={['top']}>
       <View className="flex-row items-center justify-between p-2">
@@ -172,9 +200,12 @@ export default function ListScreen() {
           </Text>
           <Icon name="arrow-down" size={12} color="#a1a1aa" />
         </Pressable>
-        <Pressable onPress={() => setSearchVisible(true)} hitSlop={8}>
-          <Icon name="magnifier" size={18} color="#818cf8" />
-        </Pressable>
+        <View className="flex-row items-center gap-5">
+          <InboxLayoutToggle />
+          <Pressable onPress={() => setSearchVisible(true)} hitSlop={8}>
+            <Icon name="magnifier" size={18} color="#818cf8" />
+          </Pressable>
+        </View>
       </View>
 
       <FolderPickerModal
@@ -204,29 +235,23 @@ export default function ListScreen() {
 
       {isLoading || (isSyncingLabel && threads.length === 0) ? (
         <ListSkeleton />
+      ) : showTiles ? (
+        <InboxTiles
+          {...listProps}
+          rows={tiles.rows}
+          sizeOf={tiles.sizeOf}
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          selectedIds={selectedIds}
+          isSelectionMode={isSelectionMode}
+        />
       ) : (
         <FlashList
+          {...listProps}
           data={threads}
           keyExtractor={(item) => item.id}
           extraData={selectedIds}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={handleRefresh}
-              tintColor="white"
-              colors={['white']}
-            />
-          }
           renderItem={renderItem}
-          onEndReached={handleEndReached}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <View className="py-4">
-                <ActivityIndicator color="white" />
-              </View>
-            ) : null
-          }
         />
       )}
 
