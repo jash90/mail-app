@@ -51,8 +51,7 @@ auth ←── gmail ←── stats
 | From → To | Imports | Via |
 |-----------|---------|-----|
 | `gmail` → `auth` | OAuth token functions | `@/features/auth/oauthService` |
-| `search` → `gmail` | `searchViaGmailApi` | `@/features/gmail/searchApi` |
-| `gmail` → `search` | `hybridSearch`, `GenerateFn`, search types | `@/features/search` |
+| `gmail` → `search` | `searchLocalMail`, `mergeResults`, `rankWithAi`, `GenerateFn`, search types | `@/features/search` |
 | `stats` → `gmail` | Batch functions + types | `@/features/gmail` barrel |
 
 - All imports go through barrel `index.ts` files, never internal paths.

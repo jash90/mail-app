@@ -47,13 +47,3 @@ export const useSync = (accountId: string) => {
     },
   });
 };
-
-/**
- * Check if local sync is sufficient for FTS search.
- * Returns true only when sync is fully complete (no next_page_token).
- */
-export const isSyncReady = (accountId: string): boolean => {
-  if (!accountId) return false;
-  const state = getSyncState(accountId);
-  return !!state && !state.next_page_token;
-};

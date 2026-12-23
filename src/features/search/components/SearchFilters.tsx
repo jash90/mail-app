@@ -16,7 +16,6 @@ interface SearchFiltersProps {
   expanded: boolean;
   onToggleExpanded: () => void;
   activeFilterCount: number;
-  useGmailApi: boolean;
   labelList: EmailLabel[] | undefined;
   onToggleFilter: (key: BooleanFilterKey) => void;
   onSetTimeRange: (range: QuickFilters['timeRange']) => void;
@@ -28,7 +27,6 @@ export default function SearchFilters({
   expanded,
   onToggleExpanded,
   activeFilterCount,
-  useGmailApi,
   labelList,
   onToggleFilter,
   onSetTimeRange,
@@ -97,9 +95,7 @@ export default function SearchFilters({
         >
           {/* Boolean filters */}
           <View className="mb-3 flex-row flex-wrap gap-2">
-            {QUICK_FILTERS.filter(
-              (f) => !(useGmailApi && f.key === 'isAutoReply'),
-            ).map((f) => (
+            {QUICK_FILTERS.map((f) => (
               <FilterChip
                 key={f.key}
                 label={f.label}
