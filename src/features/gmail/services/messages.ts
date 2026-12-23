@@ -41,11 +41,12 @@ export const getThreadMessages = async (
 
   // Persist to SQLite
   try {
-    upsertMessages(valid);
+    // Deleted first, because saving updates the search index of the thread
     deleteMessagesNotIn(
       `${accountId}_${threadId}`,
       thread.messages.map((m) => m.id),
     );
+    upsertMessages(valid);
   } catch {
     /* non-blocking */
   }

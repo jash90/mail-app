@@ -16,6 +16,7 @@ import {
   upsertMessages,
   upsertStatMessages,
 } from '@/src/shared/db/repositories/messages';
+import { searchFTS } from '@/src/shared/db/repositories/search';
 import { upsertThreads } from '@/src/shared/db/repositories/threads';
 import type { EmailMessage } from '@/src/shared/types';
 import { clearAllData, closeTestDb } from '../../shared/db/mockClient';
@@ -128,7 +129,10 @@ describe('threadMessagesQueryOptions', () => {
   it('forgets messages that were deleted in Gmail', async () => {
     upsertMessages([
       savedMessage('m1', 'first'),
-      savedMessage('draft', 'old draft'),
+      {
+        ...savedMessage('draft', 'old draft'),
+        to: [{ email: 'dropped@example.com', name: null }],
+      },
     ]);
     request.mockResolvedValue(gmailThread('first'));
     await observeMessages();
@@ -136,6 +140,7 @@ describe('threadMessagesQueryOptions', () => {
     const { first } = await observeMessages(); // like after an app restart
 
     expect(first.data?.map((m) => m.body.text)).toEqual(['first']);
+    expect(searchFTS('dropped@example.com')).toEqual([]);
   });
 
   it('does not show messages saved without their text', async () => {
