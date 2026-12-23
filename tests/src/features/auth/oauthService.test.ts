@@ -204,6 +204,16 @@ describe('refreshGmailTokens', () => {
     expect(await getStoredTokens('gmail')).not.toBeNull();
   });
 
+  it('tries again when the connection comes back in the meantime', async () => {
+    mockGetCurrentUser.mockReturnValue(null);
+    mockSignInSilently
+      .mockRejectedValueOnce(new Error('NETWORK_ERROR'))
+      .mockResolvedValue({ type: 'success' });
+    mockGetTokens.mockResolvedValue({ accessToken: 'after-tunnel' });
+
+    expect((await refreshGmailTokens())?.access_token).toBe('after-tunnel');
+  });
+
   it('refreshes once for calls made at the same time', async () => {
     mockGetCurrentUser.mockReturnValue({ user: { id: '1' } });
     mockGetTokens.mockResolvedValue({ accessToken: 'shared' });

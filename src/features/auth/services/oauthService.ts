@@ -94,6 +94,12 @@ async function refreshOrExplain(): Promise<RefreshedTokens | null> {
     if (!(await isOnline())) {
       throw new AuthError('REFRESH_FAILED', 'No connection', e);
     }
+  }
+
+  // The connection may have come back after the first attempt
+  try {
+    return await refreshSilently();
+  } catch (e) {
     const authErr = new AuthError('REFRESH_FAILED', 'Token refresh failed', e);
     Sentry.captureException(authErr);
     console.error('[refreshGmailTokens]', authErr.message);
