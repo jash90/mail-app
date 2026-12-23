@@ -202,4 +202,6 @@ export function upsertStatMessages(
         .run();
     }
   });
+
+  indexThreads([threadId]);
 }

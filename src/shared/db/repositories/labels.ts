@@ -1,11 +1,28 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../client';
-import { labels } from '../schema';
+import { labels, threadLabels } from '../schema';
 import type { EmailLabel } from '@/src/shared/types';
+import { indexThreads } from './search/indexing';
+
+/** Saved labels whose name is about to change, including placeholder names. */
+function findRenamedLabels(labelList: EmailLabel[]): string[] {
+  const savedNames = new Map(
+    db
+      .select({ id: labels.id, name: labels.name })
+      .from(labels)
+      .all()
+      .map((row) => [row.id, row.name]),
+  );
+  return labelList
+    .filter(({ id, name }) => savedNames.has(id) && savedNames.get(id) !== name)
+    .map(({ id }) => id);
+}
 
 /** Batch upsert labels. */
 export function upsertLabels(labelList: EmailLabel[]): void {
   if (labelList.length === 0) return;
+
+  const renamedIds = findRenamedLabels(labelList);
 
   db.transaction((tx) => {
     for (const l of labelList) {
@@ -33,6 +50,16 @@ export function upsertLabels(labelList: EmailLabel[]): void {
         .run();
     }
   });
+
+  // Label names are part of the search index
+  if (renamedIds.length > 0) {
+    const rows = db
+      .selectDistinct({ threadId: threadLabels.threadId })
+      .from(threadLabels)
+      .where(inArray(threadLabels.labelId, renamedIds))
+      .all();
+    indexThreads(rows.map((row) => row.threadId));
+  }
 }
 
 /** Get all labels for an account. */

@@ -3,7 +3,11 @@ jest.mock('@/src/shared/db/client', () =>
 );
 
 import { expoDb } from '@/src/shared/db/client';
-import { upsertMessages } from '@/src/shared/db/repositories/messages';
+import { upsertLabels } from '@/src/shared/db/repositories/labels';
+import {
+  upsertMessages,
+  upsertStatMessages,
+} from '@/src/shared/db/repositories/messages';
 import {
   rebuildFTSIndex,
   searchFTS,
@@ -98,6 +102,41 @@ describe('search index', () => {
     ]);
 
     expect(found('marek@firma.pl')).toEqual(['acc_t1']);
+  });
+
+  it('finds threads by a recipient known only from statistics', () => {
+    upsertThreads([thread('t1')]);
+    upsertStatMessages('acc', 'acc_t1', 't1', [
+      {
+        id: 's1',
+        from: 'me@example.com',
+        to: ['kasia@firma.pl'],
+        cc: [],
+        bcc: [],
+        date: Date.parse(now),
+      },
+    ]);
+
+    expect(found('kasia@firma.pl')).toEqual(['acc_t1']);
+  });
+
+  it('follows the name of a label', () => {
+    const label = (name: string) => ({
+      id: 'Label_7',
+      account_id: 'acc',
+      provider_label_id: 'Label_7',
+      name,
+      type: 'user' as const,
+    });
+    // Saved before its label is known, so the index gets a placeholder name
+    upsertThreads([thread('t1', { label_ids: ['Label_7'] }), thread('t2')]);
+
+    upsertLabels([label('Podatki')]);
+    expect(found('podatki')).toEqual(['acc_t1']);
+
+    upsertLabels([label('Księgowość')]);
+    expect(found('ksiegowosc')).toEqual(['acc_t1']);
+    expect(found('podatki')).toEqual([]);
   });
 
   it('gives the same results after a full rebuild', () => {
