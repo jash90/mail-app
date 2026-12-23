@@ -63,44 +63,25 @@ export async function rerankCandidates(
 
   const userPrompt = `Search query: "${query}"\n\nEmails:\n${emailList}`;
 
-  try {
-    const response = await generate([
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: userPrompt },
-    ]);
-
-    const scores = parseScores(response, toRank.length);
-
-    for (let i = 0; i < toRank.length; i++) {
-      scoreMap.set(toRank[i]!.thread.id, scores[i] ?? 5);
-    }
-  } catch (error) {
-    console.warn(
-      '[reranker] AI reranking failed, using FTS scores only:',
-      error,
-    );
-    // Fallback: give all candidates a neutral score
-    for (const c of toRank) {
-      scoreMap.set(c.thread.id, 5);
-    }
-  }
+  const response = await generate([
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: userPrompt },
+  ]);
+  const scores = parseScores(response, toRank.length);
+  toRank.forEach((c, i) => scoreMap.set(c.thread.id, scores[i]!));
 
   return scoreMap;
 }
 
-/** Parse AI response into array of scores, with fallback to 5 for missing/invalid. */
+/** Read the scores, with 5 for missing or invalid ones. */
 function parseScores(response: string, expectedLength: number): number[] {
-  try {
-    // Extract JSON array from response (handles markdown code blocks too)
-    const match = response.match(/\[[\d\s,.]+\]/);
-    if (!match) return Array(expectedLength).fill(5);
+  // The array may be wrapped in a markdown code block
+  const match = response.match(/\[[\d\s,.]+\]/);
+  if (!match) throw new Error('AI returned no scores');
 
-    const parsed = JSON.parse(match[0]) as unknown[];
-    return Array.from({ length: expectedLength }, (_, i) => {
-      const val = Number(parsed[i]);
-      return Number.isFinite(val) ? Math.max(0, Math.min(10, val)) : 5;
-    });
-  } catch {
-    return Array(expectedLength).fill(5);
-  }
+  const parsed = JSON.parse(match[0]) as unknown[];
+  return Array.from({ length: expectedLength }, (_, i) => {
+    const val = Number(parsed[i]);
+    return Number.isFinite(val) ? Math.max(0, Math.min(10, val)) : 5;
+  });
 }

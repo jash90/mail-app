@@ -118,10 +118,21 @@ describe('orderOnRequest', () => {
     expect(view.canSort).toBe(false);
   });
 
-  it('forgets the choice when another search brings a new order', () => {
-    const view = orderOnRequest(current, ['b', 'a'], order);
+  it('keeps the chosen order and adds later results at the end', () => {
+    const view = orderOnRequest(
+      [result('new', -3), ...current],
+      undefined,
+      order,
+    );
 
-    expect(view.results).toBe(current);
+    expect(ids(view.results)).toEqual(['b', 'a', 'new']);
+    expect(view.canSort).toBe(false);
+  });
+
+  it('offers a newer order without applying it', () => {
+    const view = orderOnRequest(current, ['a', 'b'], order);
+
+    expect(ids(view.results)).toEqual(['b', 'a']);
     expect(view.canSort).toBe(true);
   });
 

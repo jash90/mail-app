@@ -76,7 +76,7 @@ export default function SearchResults({
         maintainVisibleContentPosition={{ disabled: true }}
         ListHeaderComponent={
           <View className="mb-2 flex-row items-center gap-2">
-            <Text className="text-xs text-gray-400">
+            <Text className="shrink text-xs text-gray-400">
               {results.length} {results.length === 1 ? 'result' : 'results'}
               {status ? ` • ${status}` : ''}
             </Text>

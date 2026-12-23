@@ -61,30 +61,20 @@ describe('rerankCandidates', () => {
     expect(scores.get('t2')).toBe(5);
   });
 
-  it('falls back to score 5 when AI returns invalid JSON', async () => {
-    const mockGenerate = jest
-      .fn()
-      .mockResolvedValue('I cannot help with that.');
+  it('fails when AI returns no scores, so no order is offered', async () => {
+    const mockGenerate = jest.fn().mockResolvedValue('Sorry, I cannot do that');
 
-    const candidates = [makeResult('t1', 'Test')];
-
-    const scores = await rerankCandidates('query', candidates, mockGenerate);
-
-    expect(scores.get('t1')).toBe(5);
+    await expect(
+      rerankCandidates('query', [makeResult('t1', 'A')], mockGenerate),
+    ).rejects.toThrow('AI returned no scores');
   });
 
-  it('falls back to score 5 on AI provider error', async () => {
+  it('fails when the AI provider fails, so it can be tried again', async () => {
     const mockGenerate = jest.fn().mockRejectedValue(new Error('API error'));
 
-    const candidates = [
-      makeResult('t1', 'Important'),
-      makeResult('t2', 'Spam'),
-    ];
-
-    const scores = await rerankCandidates('query', candidates, mockGenerate);
-
-    expect(scores.get('t1')).toBe(5);
-    expect(scores.get('t2')).toBe(5);
+    await expect(
+      rerankCandidates('query', [makeResult('t1', 'A')], mockGenerate),
+    ).rejects.toThrow('API error');
   });
 
   it('clamps scores to 0-10 range', async () => {

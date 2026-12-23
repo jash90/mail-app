@@ -75,15 +75,14 @@ export function applyOrder(
 
 /**
  * Keep results where they are until the user chooses the given order, so none
- * moves away from under a finger.
+ * moves away from under a finger. Results that arrive after that go to the end.
  */
 export function orderOnRequest(
   results: SearchResult[],
   order: string[] | undefined,
   chosenOrder: string[] | undefined,
 ): { results: SearchResult[]; canSort: boolean } {
-  const sorted = applyOrder(results, order);
-  if (order && chosenOrder === order)
-    return { results: sorted, canSort: false };
-  return { results, canSort: sorted.some((r, i) => r !== results[i]) };
+  const shown = applyOrder(results, chosenOrder);
+  const best = order ? applyOrder(results, order) : shown;
+  return { results: shown, canSort: best.some((r, i) => r !== shown[i]) };
 }

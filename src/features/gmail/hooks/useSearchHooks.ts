@@ -61,10 +61,13 @@ export const useSearchThreads = (
         (r) => r.thread.id,
       ),
     enabled: enabled && !!generateFn && !remote.isFetching && merged.length > 1,
-    staleTime: Infinity, // the same results keep the order the user has seen
+    staleTime: Infinity, // the same results need no second AI request
+    retry: false,
   });
 
-  const [chosenOrder, setChosenOrder] = useState<string[]>();
+  const search = JSON.stringify([accountId, query, filters]);
+  const [chosen, setChosen] = useState<{ search: string; order: string[] }>();
+  const chosenOrder = chosen?.search === search ? chosen.order : undefined;
   const { results, canSort } = useMemo(
     () => orderOnRequest(merged, order.data, chosenOrder),
     [merged, order.data, chosenOrder],
@@ -73,7 +76,10 @@ export const useSearchThreads = (
   return {
     results,
     /** Set once a better order is ready and not used yet. */
-    showBestFirst: canSort ? () => setChosenOrder(order.data) : undefined,
+    showBestFirst:
+      canSort && order.data
+        ? () => setChosen({ search, order: order.data })
+        : undefined,
     isSearchingGmail: enabled && remote.isFetching,
     isGmailUnavailable: remote.isError,
     isGmailIncomplete: remote.data?.isComplete === false,
