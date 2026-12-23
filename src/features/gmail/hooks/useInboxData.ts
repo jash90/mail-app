@@ -96,6 +96,7 @@ export function useInboxData(accountId: string) {
     isLoading,
     isError,
     isRefreshing,
+    hasNextPage,
     isFetchingNextPage,
     isSyncingLabel,
     labels,
