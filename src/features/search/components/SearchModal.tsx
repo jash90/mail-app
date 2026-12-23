@@ -60,15 +60,20 @@ export default function SearchModal({
     [debouncedQuery, filters, importanceMap],
   );
 
-  const { results, isSearchingGmail, isGmailUnavailable, isGmailIncomplete } =
-    useSearchThreads(accountId, searchParams, (messages) =>
-      getProvider().generate(
-        messages as {
-          role: 'system' | 'user' | 'assistant';
-          content: string;
-        }[],
-      ),
-    );
+  const {
+    results,
+    showBestFirst,
+    isSearchingGmail,
+    isGmailUnavailable,
+    isGmailIncomplete,
+  } = useSearchThreads(accountId, searchParams, (messages) =>
+    getProvider().generate(
+      messages as {
+        role: 'system' | 'user' | 'assistant';
+        content: string;
+      }[],
+    ),
+  );
   const { data: labelList } = useLabels(accountId) as {
     data: EmailLabel[] | undefined;
   };
@@ -138,6 +143,7 @@ export default function SearchModal({
             isSearchingGmail={isSearchingGmail}
             isGmailUnavailable={isGmailUnavailable}
             isGmailIncomplete={isGmailIncomplete}
+            showBestFirst={showBestFirst}
             importanceMap={importanceMap}
             onThreadPress={handleThreadPress}
           />

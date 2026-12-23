@@ -1,5 +1,6 @@
 import {
   applyOrder,
+  orderOnRequest,
   rankWithAi,
 } from '@/src/features/search/services/aiRanking';
 import { rerankCandidates } from '@/src/features/search/services/reranker';
@@ -96,5 +97,47 @@ describe('applyOrder', () => {
     const current = [result('a', -2), result('b', -1)];
 
     expect(applyOrder(current, undefined)).toBe(current);
+  });
+});
+
+describe('orderOnRequest', () => {
+  const current = [result('a', -2), result('b', -1)];
+  const order = ['b', 'a'];
+
+  it('keeps results in place when a better order arrives', () => {
+    const view = orderOnRequest(current, order, undefined);
+
+    expect(view.results).toBe(current);
+    expect(view.canSort).toBe(true);
+  });
+
+  it('sorts once the user asks', () => {
+    const view = orderOnRequest(current, order, order);
+
+    expect(ids(view.results)).toEqual(['b', 'a']);
+    expect(view.canSort).toBe(false);
+  });
+
+  it('keeps the chosen order and adds later results at the end', () => {
+    const view = orderOnRequest(
+      [result('new', -3), ...current],
+      undefined,
+      order,
+    );
+
+    expect(ids(view.results)).toEqual(['b', 'a', 'new']);
+    expect(view.canSort).toBe(false);
+  });
+
+  it('offers a newer order without applying it', () => {
+    const view = orderOnRequest(current, ['a', 'b'], order);
+
+    expect(ids(view.results)).toEqual(['b', 'a']);
+    expect(view.canSort).toBe(true);
+  });
+
+  it('offers nothing without an order or when it changes nothing', () => {
+    expect(orderOnRequest(current, undefined, undefined).canSort).toBe(false);
+    expect(orderOnRequest(current, ['a', 'b'], undefined).canSort).toBe(false);
   });
 });

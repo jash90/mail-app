@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  applyOrder,
   mergeResults,
+  orderOnRequest,
   rankWithAi,
   searchLocalMail,
   type GenerateFn,
@@ -16,8 +16,9 @@ const ONE_MINUTE = 60 * 1000;
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
 /**
- * Search the whole mailbox. Saved mail shows at once, Gmail then adds what is
- * not saved, and AI reorders the complete list in the background.
+ * Search the whole mailbox. Saved mail shows at once, and Gmail then adds what
+ * is not saved. AI prepares a better order in the background, but the list only
+ * changes when the user asks, so a result never moves away from under a finger.
  */
 export const useSearchThreads = (
   accountId: string,
@@ -60,10 +61,25 @@ export const useSearchThreads = (
         (r) => r.thread.id,
       ),
     enabled: enabled && !!generateFn && !remote.isFetching && merged.length > 1,
+    staleTime: Infinity, // the same results need no second AI request
+    retry: false,
   });
 
+  const search = JSON.stringify([accountId, query, filters]);
+  const [chosen, setChosen] = useState<{ search: string; order: string[] }>();
+  const chosenOrder = chosen?.search === search ? chosen.order : undefined;
+  const { results, canSort } = useMemo(
+    () => orderOnRequest(merged, order.data, chosenOrder),
+    [merged, order.data, chosenOrder],
+  );
+
   return {
-    results: applyOrder(merged, order.data),
+    results,
+    /** Set once a better order is ready and not used yet. */
+    showBestFirst:
+      canSort && order.data
+        ? () => setChosen({ search, order: order.data })
+        : undefined,
     isSearchingGmail: enabled && remote.isFetching,
     isGmailUnavailable: remote.isError,
     isGmailIncomplete: remote.data?.isComplete === false,
