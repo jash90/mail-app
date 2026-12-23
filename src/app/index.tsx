@@ -1,7 +1,4 @@
-import {
-  getStoredTokens,
-  isTokenExpired,
-} from '@/src/features/auth/services/oauthService';
+import { getStoredTokens } from '@/src/features/auth/services/oauthService';
 import { useAuthStore } from '@/src/shared/store/authStore';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
@@ -18,7 +15,8 @@ export default function IndexScreen() {
       try {
         const tokens = await getStoredTokens('gmail');
         if (!mounted) return;
-        if (tokens?.user?.id && !isTokenExpired(tokens)) {
+        // An expired token is refreshed later, it does not end the session
+        if (tokens?.user?.id) {
           setUser(tokens.user);
           router.replace('/(tabs)/list');
         } else {

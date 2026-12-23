@@ -28,6 +28,9 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   },
 }));
 
+const mockFetch = jest.fn();
+global.fetch = mockFetch as typeof fetch;
+
 const secureStoreData: Record<string, string> = {};
 
 jest.mock('expo-secure-store', () => ({
@@ -73,6 +76,7 @@ beforeEach(() => {
   Object.keys(secureStoreData).forEach((k) => delete secureStoreData[k]);
   // Reset config flag
   resetGoogleSignInConfig();
+  mockFetch.mockResolvedValue({ status: 204 });
 });
 
 // ── ensureGoogleSignInConfigured ──────────────────────────────────────
@@ -190,6 +194,42 @@ describe('refreshGmailTokens', () => {
     expect(result!.access_token).toBe('silent-token');
   });
 
+  it('fails without asking to sign in again when there is no connection', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+    mockGetCurrentUser.mockReturnValue(null);
+    mockSignInSilently.mockRejectedValue(new Error('NETWORK_ERROR'));
+    await storeTokens('gmail', makeTokens());
+
+    await expect(refreshGmailTokens()).rejects.toThrow('No connection');
+    expect(await getStoredTokens('gmail')).not.toBeNull();
+  });
+
+  it('tries again when the connection comes back in the meantime', async () => {
+    mockGetCurrentUser.mockReturnValue(null);
+    mockSignInSilently
+      .mockRejectedValueOnce(new Error('NETWORK_ERROR'))
+      .mockResolvedValue({ type: 'success' });
+    mockGetTokens.mockResolvedValue({ accessToken: 'after-tunnel' });
+
+    expect((await refreshGmailTokens())?.access_token).toBe('after-tunnel');
+  });
+
+  it('refreshes once for calls made at the same time', async () => {
+    mockGetCurrentUser.mockReturnValue({ user: { id: '1' } });
+    mockGetTokens.mockResolvedValue({ accessToken: 'shared' });
+
+    const results = await Promise.all([
+      refreshGmailTokens(),
+      refreshGmailTokens(),
+    ]);
+
+    expect(mockGetTokens).toHaveBeenCalledTimes(1);
+    expect(results.map((r) => r?.access_token)).toEqual(['shared', 'shared']);
+
+    await refreshGmailTokens();
+    expect(mockGetTokens).toHaveBeenCalledTimes(2);
+  });
+
   it('returns null when silent sign-in fails', async () => {
     mockGetCurrentUser.mockReturnValue(null);
     mockSignInSilently.mockRejectedValue(new Error('no session'));
@@ -254,6 +294,18 @@ describe('initializeTokens', () => {
     await initializeTokens();
 
     expect(mockGetTokens).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the app start without a connection', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+    await storeTokens(
+      'gmail',
+      makeTokens({ expiry_time: Date.now() - 10_000 }),
+    );
+    mockGetCurrentUser.mockReturnValue(null);
+    mockSignInSilently.mockRejectedValue(new Error('NETWORK_ERROR'));
+
+    await expect(initializeTokens()).resolves.toBeUndefined();
   });
 
   it('skips refresh for fresh tokens', async () => {
