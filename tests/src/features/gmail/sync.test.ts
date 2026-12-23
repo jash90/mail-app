@@ -1,4 +1,5 @@
 import {
+  performFullSync,
   performIncrementalSync,
   syncNextPage,
 } from '@/src/features/gmail/services/sync';
@@ -67,6 +68,42 @@ describe('performIncrementalSync', () => {
 
     expect(result.success).toBe(false);
     expect(result.new_sync_state.history_id).toBe('100');
+  });
+});
+
+describe('performFullSync', () => {
+  const page = (id: string, isComplete: boolean) => ({
+    threads: [{ id }],
+    nextPageToken: 'page-2',
+    isComplete,
+  });
+
+  beforeEach(() => {
+    request.mockResolvedValue({ historyId: '200' });
+  });
+
+  it('repeats the first page until all of its threads arrive', async () => {
+    list
+      .mockResolvedValueOnce(page('t1', false))
+      .mockResolvedValueOnce(page('t2', true));
+
+    const result = await performFullSync('acc');
+
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(result.synced_threads).toBe(2);
+    expect(result.new_sync_state).toMatchObject({
+      history_id: '200',
+      next_page_token: 'page-2',
+    });
+  });
+
+  it('moves on when a thread stays unavailable', async () => {
+    list.mockResolvedValue(page('t1', false));
+
+    const result = await performFullSync('acc');
+
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(result.new_sync_state.next_page_token).toBe('page-2');
   });
 });
 

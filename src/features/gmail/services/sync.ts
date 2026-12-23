@@ -9,6 +9,9 @@ import {
 } from '@/src/shared/db/repositories/syncState';
 import { SyncError } from '@/src/shared/services/errors';
 
+/** How often to ask for the newest page while Gmail refuses some threads. */
+const FIRST_PAGE_ATTEMPTS = 3;
+
 const handleSyncError = (
   result: SyncResult,
   error: unknown,
@@ -121,9 +124,13 @@ export const performFullSync = async (
       /* non-blocking */
     }
 
-    const { threads, nextPageToken } = await listThreads(accountId, ['INBOX']);
-    result.synced_threads = threads.length;
-    result.new_sync_state.next_page_token = nextPageToken;
+    // Listing again only fetches the threads that are still missing.
+    for (let attempt = 0; attempt < FIRST_PAGE_ATTEMPTS; attempt++) {
+      const page = await listThreads(accountId, ['INBOX']);
+      result.synced_threads += page.threads.length;
+      result.new_sync_state.next_page_token = page.nextPageToken;
+      if (page.isComplete) break;
+    }
 
     const profile = await gmailRequest<{ historyId: string }>('/profile');
     result.new_sync_state.history_id = profile.historyId;
