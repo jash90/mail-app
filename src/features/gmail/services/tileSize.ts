@@ -1,4 +1,5 @@
 import type { SenderReading } from '@/src/shared/db/repositories/stats/senderReading';
+import type { EmailThread } from '@/src/shared/types';
 
 /** From a full-width card down to a quarter of a row. */
 export type TileSize = 'hero' | 'wide' | 'compact' | 'medium' | 'small';
@@ -24,6 +25,18 @@ const PRIOR = 4;
 const readShare = ({ read, total, views }: SenderReading) =>
   (read + views + PRIOR / 2) / (total + views + PRIOR);
 
+/** A thread the user started is sized by the person they wrote to. */
+export function getThreadTileSize(
+  thread: EmailThread,
+  sizes: Map<string, TileSize> | undefined,
+  userEmail: string,
+): TileSize {
+  const sender = thread.participants
+    .map(({ email }) => email.toLowerCase())
+    .find((email) => email !== userEmail.toLowerCase());
+  return (sender && sizes?.get(sender)) || DEFAULT_TILE_SIZE;
+}
+
 /** Tile size per sender: the more of their mail you read, the bigger it is. */
 export function getTileSizes(
   reading: Map<string, SenderReading>,
@@ -34,7 +47,7 @@ export function getTileSizes(
       return {
         email,
         share,
-        isNew: stats.total + stats.views < PRIOR,
+        isNew: stats.total < PRIOR,
         // Reading 30 of 40 threads says more than reading 3 of 4
         score: share * Math.log2(1 + stats.read + stats.views),
       };

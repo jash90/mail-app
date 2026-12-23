@@ -50,7 +50,7 @@ export default function ListScreen() {
   const { data: importanceMap } = useContactImportance(accountId, userEmail);
 
   const showTiles = useInboxLayoutStore((s) => s.layout === 'tiles');
-  const tiles = useInboxTiles(accountId, inbox.threads, {
+  const tiles = useInboxTiles(accountId, userEmail, inbox.threads, {
     enabled: showTiles,
     isComplete: !inbox.hasNextPage,
   });

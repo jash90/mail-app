@@ -1,4 +1,8 @@
-import { getTileSizes } from '@/src/features/gmail/services/tileSize';
+import {
+  getThreadTileSize,
+  getTileSizes,
+} from '@/src/features/gmail/services/tileSize';
+import type { EmailThread } from '@/src/shared/types';
 
 const sender = (read: number, total: number, views = 0) => ({
   read,
@@ -74,11 +78,39 @@ describe('getTileSizes', () => {
       new Map([
         ['new-read@x.pl', sender(1, 1)],
         ['new-unread@x.pl', sender(0, 1)],
+        ['new-reopened@x.pl', sender(1, 1, 5)],
         ...crowd,
       ]),
     );
 
     expect(sizes.get('new-read@x.pl')).toBe('medium');
     expect(sizes.get('new-unread@x.pl')).toBe('medium');
+    expect(sizes.get('new-reopened@x.pl')).toBe('medium');
+  });
+});
+
+describe('getThreadTileSize', () => {
+  const sizes = new Map([['ola@x.pl', 'hero' as const]]);
+  const sizeFor = (...emails: string[]) =>
+    getThreadTileSize(
+      {
+        participants: emails.map((email) => ({ email, name: null })),
+      } as unknown as EmailThread,
+      sizes,
+      'Me@x.pl',
+    );
+
+  it('uses the sender', () => {
+    expect(sizeFor('Ola@x.pl', 'me@x.pl')).toBe('hero');
+  });
+
+  it('uses the other person when the user started the thread', () => {
+    expect(sizeFor('me@x.pl', 'ola@x.pl')).toBe('hero');
+  });
+
+  it('falls back to a medium tile', () => {
+    expect(sizeFor('stranger@x.pl')).toBe('medium');
+    expect(sizeFor('me@x.pl')).toBe('medium');
+    expect(sizeFor()).toBe('medium');
   });
 });

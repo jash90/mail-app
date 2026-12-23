@@ -49,11 +49,22 @@ describe('getSenderReading', () => {
       thread('4', 'shop@x.pl', false),
     ]);
 
-    const reading = getSenderReading('acc');
+    const reading = getSenderReading('acc', 'Me@x.pl');
 
     expect(reading.get('ola@x.pl')).toEqual({ read: 2, total: 3, views: 0 });
     expect(reading.get('shop@x.pl')).toEqual({ read: 0, total: 1, views: 0 });
     expect(reading.has('me@x.pl')).toBe(false);
+  });
+
+  it('leaves out threads the user started', () => {
+    upsertThreads([
+      thread('1', 'me@x.pl', true),
+      thread('2', 'ola@x.pl', true),
+    ]);
+
+    expect([...getSenderReading('acc', 'Me@x.pl').keys()]).toEqual([
+      'ola@x.pl',
+    ]);
   });
 
   it('adds threads opened in the app', () => {
@@ -62,7 +73,7 @@ describe('getSenderReading', () => {
     recordAction('acc', 'acc_1', 'view');
     recordAction('acc', 'acc_1', 'archive');
 
-    expect(getSenderReading('acc').get('ola@x.pl')?.views).toBe(2);
+    expect(getSenderReading('acc', 'Me@x.pl').get('ola@x.pl')?.views).toBe(2);
   });
 
   it('ignores old mail and other accounts', () => {
@@ -72,7 +83,7 @@ describe('getSenderReading', () => {
       thread('3', 'ola@x.pl', true, daysAgo(1), 'other'),
     ]);
 
-    expect(getSenderReading('acc').get('ola@x.pl')).toEqual({
+    expect(getSenderReading('acc', 'Me@x.pl').get('ola@x.pl')).toEqual({
       read: 0,
       total: 1,
       views: 0,

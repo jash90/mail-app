@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '../../client';
 import {
   participants,
@@ -18,9 +18,10 @@ export interface SenderReading {
   views: number;
 }
 
-/** How much of each sender's recent mail the user reads. */
+/** How much of each sender's recent mail the user reads, except their own. */
 export function getSenderReading(
   accountId: string,
+  userEmail: string,
 ): Map<string, SenderReading> {
   const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString();
 
@@ -43,7 +44,11 @@ export function getSenderReading(
       eq(participants.id, threadParticipants.participantId),
     )
     .where(
-      and(eq(threads.accountId, accountId), gt(threads.lastMessageAt, since)),
+      and(
+        eq(threads.accountId, accountId),
+        gt(threads.lastMessageAt, since),
+        ne(participants.email, userEmail.toLowerCase()),
+      ),
     )
     .groupBy(participants.id)
     .all();
