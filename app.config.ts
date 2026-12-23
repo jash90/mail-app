@@ -28,6 +28,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     'expo-sqlite',
     'expo-audio',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          // Native code of the speech library reads these classes by name, and
+          // release builds would rename them
+          extraProguardRules: '-keep class com.k2fsa.sherpa.onnx.** { *; }',
+        },
+      },
+    ],
     'react-native-nitro-archive',
     'llama.rn',
     [
