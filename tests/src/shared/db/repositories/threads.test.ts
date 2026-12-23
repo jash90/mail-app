@@ -133,6 +133,29 @@ describe('threads repository', () => {
       }
     });
 
+    it('pages through a label without gaps or repeats', () => {
+      const ids = Array.from({ length: 7 }, (_, i) => `${accountId}_page${i}`);
+      upsertThreads(
+        ids.map((id, i) =>
+          makeThread({
+            id,
+            label_ids: ['PAGED', 'STARRED'],
+            last_message_at: new Date(2026, 0, 20 - i).toISOString(),
+          }),
+        ),
+      );
+
+      const pages = [0, 3, 6].flatMap((offset) =>
+        getThreadsPaginated(accountId, {
+          labelIds: ['PAGED', 'STARRED'],
+          limit: 3,
+          offset,
+        }),
+      );
+
+      expect(pages.map((t) => t.id)).toEqual(ids);
+    });
+
     it('excludes trashed threads', () => {
       const trashed = makeThread({
         id: `${accountId}_trashed`,

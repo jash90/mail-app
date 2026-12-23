@@ -28,14 +28,17 @@ let pageSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let paginationRetries = 0;
 let paginationSyncedTotal = 0;
 
-/** Invalidate React Query caches + rebuild FTS. */
-function invalidateCaches(rebuildFts = true) {
+/**
+ * Refresh the UI after a sync. The search index and contact importance read the
+ * whole mailbox, so while older pages are still arriving only the list updates.
+ */
+function invalidateCaches({ isPartial = false } = {}) {
   if (!accountId) return;
-  if (rebuildFts) {
-    rebuildFTSIndex(accountId);
-    onFtsRebuilt?.();
-  }
   queryClient.invalidateQueries({ queryKey: gmailKeys.threads(accountId) });
+  if (isPartial) return;
+
+  rebuildFTSIndex(accountId);
+  onFtsRebuilt?.();
   queryClient.invalidateQueries({
     queryKey: ['contact-importance', accountId],
   });
@@ -100,10 +103,10 @@ async function paginationStep(): Promise<void> {
     });
     upsertSyncState(accountId, result.new_sync_state);
 
-    if (result.synced_threads > 0) {
-      paginationSyncedTotal += result.synced_threads;
-      // Invalidate query cache per page (for UI updates) but defer FTS rebuild
-      invalidateCaches(false);
+    const hasMorePages = !!result.new_sync_state.next_page_token;
+    paginationSyncedTotal += result.synced_threads;
+    if (result.synced_threads > 0 && hasMorePages) {
+      invalidateCaches({ isPartial: true });
     }
 
     if (!result.success) {
@@ -111,12 +114,12 @@ async function paginationStep(): Promise<void> {
     }
     paginationRetries = 0; // reset on success
 
-    if (result.new_sync_state.next_page_token) {
+    if (hasMorePages) {
       schedulePaginationStep();
     } else {
       // All pages fetched — rebuild FTS once at the end
       status = 'idle';
-      invalidateCaches(true);
+      invalidateCaches();
     }
   } catch (e) {
     paginationRetries++;
@@ -137,7 +140,7 @@ async function paginationStep(): Promise<void> {
       status = 'idle';
       // Rebuild FTS with whatever we have so far
       if (paginationSyncedTotal > 0) {
-        invalidateCaches(true);
+        invalidateCaches();
       }
     }
   } finally {
