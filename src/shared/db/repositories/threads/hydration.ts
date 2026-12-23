@@ -1,6 +1,6 @@
 import { chunk } from '@/src/shared/services/chunk';
 import type { EmailParticipant, EmailThread } from '@/src/shared/types';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../client';
 import {
   participants,
@@ -11,6 +11,11 @@ import {
 
 /** SQLite max host parameters — stay well under the 999 limit. */
 export const CHUNK_SIZE = 500;
+
+/** The name used in this thread, or the last one known for the address. */
+const participantName = sql<
+  string | null
+>`coalesce(${threadParticipants.name}, ${participants.name})`;
 
 export function getThreadColumns() {
   return {
@@ -74,7 +79,7 @@ export function hydrateThreads(
       .select({
         threadId: threadParticipants.threadId,
         email: participants.email,
-        name: participants.name,
+        name: participantName,
         position: threadParticipants.position,
       })
       .from(threadParticipants)
@@ -166,7 +171,7 @@ export function hydrateThread(row: typeof threads.$inferSelect): EmailThread {
   const participantRows = db
     .select({
       email: participants.email,
-      name: participants.name,
+      name: participantName,
     })
     .from(threadParticipants)
     .innerJoin(
