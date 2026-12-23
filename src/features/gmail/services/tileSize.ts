@@ -25,7 +25,10 @@ const PRIOR = 4;
 const readShare = ({ read, total, views }: SenderReading) =>
   (read + views + PRIOR / 2) / (total + views + PRIOR);
 
-/** A thread the user started is sized by the person they wrote to. */
+/**
+ * A thread the user started is sized by the person who replied. Until someone
+ * does, participants hold only the user, and the tile stays medium.
+ */
 export function getThreadTileSize(
   thread: EmailThread,
   sizes: Map<string, TileSize> | undefined,
