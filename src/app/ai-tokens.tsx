@@ -40,7 +40,7 @@ export default function AITokensScreen() {
         {/* Header */}
         <View className="flex-row items-center justify-between pt-2 pb-3">
           <View className="flex-row items-center gap-3">
-            <Pressable onPress={router.back} hitSlop={8}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
               <Icon name="arrow-left" size={20} color="white" />
             </Pressable>
             <Text className="text-3xl font-bold text-white">AI Tokens</Text>

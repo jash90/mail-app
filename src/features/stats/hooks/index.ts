@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { InteractionManager } from 'react-native';
+import { runWhenIdle } from '@/src/shared/services/runWhenIdle';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   gmailKeys,
@@ -136,7 +136,7 @@ export function useEmailStats(accountId: string) {
   }, [accountId, user?.email, queryClient]);
 
   useEffect(() => {
-    const handle = InteractionManager.runAfterInteractions(() => {
+    const handle = runWhenIdle(() => {
       computeDbStats();
     });
     return () => handle.cancel();

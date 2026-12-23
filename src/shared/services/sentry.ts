@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import { isRunningInExpoGo } from 'expo';
 
-const navigationIntegration = Sentry.reactNavigationIntegration({
+const navigationIntegration = Sentry.expoRouterIntegration({
   enableTimeToInitialDisplay: !isRunningInExpoGo(),
 });
 
@@ -22,4 +22,4 @@ export function initSentry() {
   });
 }
 
-export { Sentry, navigationIntegration };
+export { Sentry };

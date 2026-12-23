@@ -6,7 +6,7 @@
 
 ## Project Overview
 
-React Native email client built with Expo SDK 54, connecting to Gmail API. Features: email reading/composing, AI summaries (cloud via Z.AI/OpenRouter or on-device via llama.rn), Polish TTS email reading (Sherpa ONNX), hybrid search (FTS + Gmail API + reranker), email statistics, and contact ranking. iOS-focused development build — Google Sign-In requires native modules so Expo Go won't work.
+React Native email client built with Expo SDK 58, connecting to Gmail API. Features: email reading/composing, AI summaries (cloud via Z.AI/OpenRouter or on-device via llama.rn), Polish TTS email reading (Sherpa ONNX), hybrid search (FTS + Gmail API + reranker), email statistics, and contact ranking. iOS-focused development build — Google Sign-In requires native modules so Expo Go won't work.
 
 ## Architecture — Feature-Based
 
@@ -34,7 +34,6 @@ This project follows the **Feature-Based** convention adapted for Expo Router:
 ├── app/               # Screens (Expo Router — replaces features/*/screens/)
 ├── tests/             # Test files mirroring source tree
 ├── drizzle/           # SQL migration files
-├── plugins/           # Custom Expo config plugins
 ├── scripts/           # Build/utility scripts
 ├── e2e/               # End-to-end test specs
 ├── landing/           # Landing page (standalone web)
@@ -58,7 +57,6 @@ This project follows the **Feature-Based** convention adapted for Expo Router:
 | `app/` | `features/*/screens/` | Expo Router file-based screens (cannot live inside features) |
 | `tests/` | — | Test files mirroring source tree |
 | `drizzle/` | — | SQL migrations (auto-run on app start) |
-| `plugins/` | — | Custom Expo config plugins |
 
 ### Feature Module Structure
 
@@ -171,3 +169,8 @@ This codebase enforces SOLID. Detailed project-specific examples are in `.claude
 
 - **Bundle IDs:** `com.jash.mail-app` (iOS), `com.jash.mailapp` (Android).
 - **Constants:** `config/constants.ts` — Gmail API URLs/quota units, AI model/backend config, rate limit params, Google Auth scopes.
+- **Pinned versions** (`expo.install.exclude` in `package.json`):
+  - `expo-router` stays on `58.0.35`: from 58.1.0 a screen shown after a `Stack.Protected` guard flips never gets focus ([expo#55445](https://github.com/expo/expo/issues/55445)). Unpin once the fix ships.
+  - `@sentry/react-native` is newer than Expo's recommendation because Expo Router 58 needs 8.33+.
+  - `metro*` dev dependencies must match the version in `@expo/metro`; without them an old Metro from `react-native-sherpa-onnx-offline-tts` gets hoisted and breaks UniWind.
+- **Node:** 22.13+, 24.3+ or 26+. Odd releases such as 25 are not supported by Expo SDK 58.
