@@ -4,14 +4,10 @@ import {
   getSyncState,
   upsertSyncState,
 } from '@/src/shared/db/repositories/syncState';
-import { rebuildFTSIndex } from '@/src/shared/db/repositories/search';
 import { acquireNetwork } from '@/src/shared/services/resourceLock';
 import { queryClient } from '@/src/shared/services/queryClient';
 import { gmailKeys } from './queryKeys';
 import { Sentry } from '@/src/shared/services/sentry';
-
-/** Callback to reset FTS search verification flag after rebuild. Injected by the app layer. */
-let onFtsRebuilt: (() => void) | null = null;
 
 const INCREMENTAL_SYNC_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes
 const PAGE_SYNC_DELAY_MS = 1_500; // delay between page fetches to avoid rate limits
@@ -29,16 +25,14 @@ let paginationRetries = 0;
 let paginationSyncedTotal = 0;
 
 /**
- * Refresh the UI after a sync. The search index and contact importance read the
- * whole mailbox, so while older pages are still arriving only the list updates.
+ * Refresh the UI after a sync. Contact importance reads the whole mailbox, so
+ * while older pages are still arriving only the list updates.
  */
 function invalidateCaches({ isPartial = false } = {}) {
   if (!accountId) return;
   queryClient.invalidateQueries({ queryKey: gmailKeys.threads(accountId) });
   if (isPartial) return;
 
-  rebuildFTSIndex(accountId);
-  onFtsRebuilt?.();
   queryClient.invalidateQueries({
     queryKey: ['contact-importance', accountId],
   });
@@ -175,11 +169,6 @@ function stopPeriodicSync() {
     clearTimeout(pageSyncTimeout);
     pageSyncTimeout = null;
   }
-}
-
-/** Configure a callback invoked after FTS index is rebuilt. */
-export function setOnFtsRebuilt(callback: (() => void) | null): void {
-  onFtsRebuilt = callback;
 }
 
 /** Start the sync manager. Call once after authentication is confirmed. */

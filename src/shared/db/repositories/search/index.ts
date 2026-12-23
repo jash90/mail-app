@@ -4,4 +4,4 @@ export {
   getLocalThreadCount,
   sanitizeFTSQuery,
 } from './queries';
-export { rebuildFTSIndex, updateFTSEntry, updateFTSEntries } from './indexing';
+export { indexThreads, rebuildFTSIndex } from './indexing';

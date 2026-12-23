@@ -1,189 +1,62 @@
-import { db, expoDb } from '../../client';
-import { sql } from 'drizzle-orm';
-import {
-  threads,
-  participants,
-  threadParticipants,
-  threadLabels,
-  labels,
-  messageRecipients,
-  messages,
-} from '../../schema';
-import { eq, inArray, asc } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { chunk } from '@/src/shared/services/chunk';
+import { db } from '../../client';
 
 const CHUNK_SIZE = 500;
 
+/** The tokenizer removes accents from every Polish letter except "ł". */
+const fold = (text: SQL) => sql`replace(replace(${text}, 'ł', 'l'), 'Ł', 'L')`;
+
 /**
- * Rebuild the entire FTS index from current data.
- * Joins threads + participants + messageRecipients + labels.
- * Call after sync operations.
+ * Write index entries straight from the database. An entry shares its rowid with
+ * its thread, so replacing or deleting it does not scan the whole index.
  */
-export function rebuildFTSIndex(accountId: string): void {
-  // Clear existing FTS data
-  db.run(sql`DELETE FROM email_fts`);
+function writeEntries(where: SQL): void {
+  db.run(sql`
+    INSERT OR REPLACE INTO email_fts(rowid, thread_id, subject, snippet, from_name, from_email, to_emails, label_names)
+    SELECT
+      t.rowid,
+      t.id,
+      ${fold(sql`t.subject`)},
+      ${fold(sql`t.snippet`)},
+      ${fold(sql`coalesce(p.name, '')`)},
+      coalesce(p.email, ''),
+      coalesce((
+        SELECT group_concat(DISTINCT r.email)
+        FROM messages m JOIN message_recipients r ON r.message_id = m.id
+        WHERE m.thread_id = t.id
+      ), ''),
+      ${fold(sql`coalesce((
+        SELECT group_concat(l.name, ' ')
+        FROM thread_labels tl JOIN labels l ON l.id = tl.label_id
+        WHERE tl.thread_id = t.id
+      ), '')`)}
+    FROM threads t
+    LEFT JOIN thread_participants tp ON tp.thread_id = t.id AND tp.position = 0
+    LEFT JOIN participants p ON p.id = tp.participant_id
+    WHERE ${where}
+  `);
+}
 
-  // Get all threads for account
-  const threadRows = db
-    .select({
-      id: threads.id,
-      subject: threads.subject,
-      snippet: threads.snippet,
-    })
-    .from(threads)
-    .where(eq(threads.accountId, accountId))
-    .all();
-
-  if (threadRows.length === 0) return;
-
-  const threadIds = threadRows.map((t) => t.id);
-
-  // Batch fetch first participant (sender) for each thread
-  const senderMap = new Map<string, { name: string; email: string }>();
-  for (const batch of chunk(threadIds, CHUNK_SIZE)) {
-    const rows = db
-      .select({
-        threadId: threadParticipants.threadId,
-        email: participants.email,
-        name: participants.name,
-        position: threadParticipants.position,
-      })
-      .from(threadParticipants)
-      .innerJoin(
-        participants,
-        eq(threadParticipants.participantId, participants.id),
-      )
-      .where(inArray(threadParticipants.threadId, batch))
-      .orderBy(asc(threadParticipants.position))
-      .all();
-
-    for (const r of rows) {
-      if (!senderMap.has(r.threadId)) {
-        senderMap.set(r.threadId, { name: r.name ?? '', email: r.email });
-      }
-    }
-  }
-
-  // Batch fetch recipients (to/cc) per thread via messages
-  const recipientMap = new Map<string, string>();
-  for (const batch of chunk(threadIds, CHUNK_SIZE)) {
-    const rows = db
-      .select({
-        threadId: messages.threadId,
-        email: messageRecipients.email,
-      })
-      .from(messageRecipients)
-      .innerJoin(messages, eq(messageRecipients.messageId, messages.id))
-      .where(inArray(messages.threadId, batch))
-      .all();
-
-    for (const r of rows) {
-      const existing = recipientMap.get(r.threadId) ?? '';
-      if (!existing.includes(r.email)) {
-        recipientMap.set(
-          r.threadId,
-          existing ? `${existing} ${r.email}` : r.email,
-        );
-      }
-    }
-  }
-
-  // Batch fetch label names per thread
-  const labelMap = new Map<string, string>();
-  for (const batch of chunk(threadIds, CHUNK_SIZE)) {
-    const rows = db
-      .select({
-        threadId: threadLabels.threadId,
-        name: labels.name,
-      })
-      .from(threadLabels)
-      .innerJoin(labels, eq(threadLabels.labelId, labels.id))
-      .where(inArray(threadLabels.threadId, batch))
-      .all();
-
-    for (const r of rows) {
-      const existing = labelMap.get(r.threadId) ?? '';
-      labelMap.set(r.threadId, existing ? `${existing} ${r.name}` : r.name);
-    }
-  }
-
-  // Insert into FTS in a transaction using expo-sqlite's native transaction
-  expoDb.withTransactionSync(() => {
-    for (const t of threadRows) {
-      const sender = senderMap.get(t.id);
-      const toEmails = recipientMap.get(t.id) ?? '';
-      const labelNames = labelMap.get(t.id) ?? '';
-
-      db.run(
-        sql`INSERT INTO email_fts(thread_id, subject, snippet, from_name, from_email, to_emails, label_names)
-            VALUES (${t.id}, ${t.subject}, ${t.snippet}, ${sender?.name ?? ''}, ${sender?.email ?? ''}, ${toEmails}, ${labelNames})`,
+/** Bring the index up to date for the given threads. Called on every save. */
+export function indexThreads(threadIds: string[]): void {
+  try {
+    for (const ids of chunk([...new Set(threadIds)], CHUNK_SIZE)) {
+      writeEntries(
+        sql`t.id IN (${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )})`,
       );
     }
-  });
-}
-
-/**
- * Update or insert a single FTS entry for a thread.
- * Call after upserting individual threads.
- */
-export function updateFTSEntry(threadId: string): void {
-  const thread = db
-    .select({
-      id: threads.id,
-      subject: threads.subject,
-      snippet: threads.snippet,
-    })
-    .from(threads)
-    .where(eq(threads.id, threadId))
-    .get();
-
-  if (!thread) return;
-
-  // Get sender
-  const sender = db
-    .select({ email: participants.email, name: participants.name })
-    .from(threadParticipants)
-    .innerJoin(
-      participants,
-      eq(threadParticipants.participantId, participants.id),
-    )
-    .where(eq(threadParticipants.threadId, threadId))
-    .orderBy(asc(threadParticipants.position))
-    .limit(1)
-    .get();
-
-  // Get recipients
-  const recipientRows = db
-    .select({ email: messageRecipients.email })
-    .from(messageRecipients)
-    .innerJoin(messages, eq(messageRecipients.messageId, messages.id))
-    .where(eq(messages.threadId, threadId))
-    .all();
-  const toEmails = [...new Set(recipientRows.map((r) => r.email))].join(' ');
-
-  // Get labels
-  const labelRows = db
-    .select({ name: labels.name })
-    .from(threadLabels)
-    .innerJoin(labels, eq(threadLabels.labelId, labels.id))
-    .where(eq(threadLabels.threadId, threadId))
-    .all();
-  const labelNames = labelRows.map((r) => r.name).join(' ');
-
-  // Delete old entry and insert new
-  db.run(sql`DELETE FROM email_fts WHERE thread_id = ${threadId}`);
-  db.run(
-    sql`INSERT INTO email_fts(thread_id, subject, snippet, from_name, from_email, to_emails, label_names)
-        VALUES (${threadId}, ${thread.subject}, ${thread.snippet}, ${sender?.name ?? ''}, ${sender?.email ?? ''}, ${toEmails}, ${labelNames})`,
-  );
-}
-
-/**
- * Batch update FTS entries for multiple threads.
- */
-export function updateFTSEntries(threadIds: string[]): void {
-  if (threadIds.length === 0) return;
-  for (const id of threadIds) {
-    updateFTSEntry(id);
+  } catch (e) {
+    // Losing a search entry must not lose the thread itself
+    console.warn('[indexThreads] Search index update failed:', e);
   }
+}
+
+/** Rebuild the whole index. Only a safety net: saving keeps it up to date. */
+export function rebuildFTSIndex(): void {
+  db.run(sql`DELETE FROM email_fts`);
+  writeEntries(sql`1 = 1`);
 }

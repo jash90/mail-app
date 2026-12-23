@@ -48,7 +48,6 @@ export {
   useThreads,
   useSync,
   useSyncNextPage,
-  createUseSync,
   useThread,
   useThreadMessages,
   useLabels,

@@ -7,14 +7,12 @@ import { initializeTokens } from '@/src/features/auth/services/oauthService';
 import {
   startSyncManager,
   stopSyncManager,
-  setOnFtsRebuilt,
 } from '@/src/features/gmail/services/syncManager';
 import { db, useMigrations, migrations } from '@/src/shared/db';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/src/shared/services/queryClient';
 import { registerLocalAICheck } from '@/src/shared/services/resourceLock';
 import { getActiveProviderName } from '@/src/features/ai/providers';
-import { resetFTSVerification } from '@/src/features/search';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/src/shared/services/posthog';
 
@@ -34,9 +32,6 @@ initSentry();
 
 // Register local AI check so resourceLock can coordinate AI/network without coupling to features/ai
 registerLocalAICheck(() => getActiveProviderName() === 'local');
-
-// Wire search-feature callback into sync manager without creating cross-feature import
-setOnFtsRebuilt(resetFTSVerification);
 
 export { default as ErrorBoundary } from '@/src/shared/components/ErrorScreen';
 
