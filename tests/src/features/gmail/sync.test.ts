@@ -147,6 +147,36 @@ describe('performIncrementalSync after a long absence', () => {
     expect(result.new_sync_state.next_page_token).toBe('p3');
   });
 
+  it('tries again later when catching up is interrupted', async () => {
+    list
+      .mockResolvedValueOnce(page(['2026-01-20T00:00:00.000Z'], 'p2'))
+      .mockRejectedValueOnce(new Error('offline'));
+
+    const result = await performIncrementalSync('acc', state);
+
+    expect(result.success).toBe(false);
+    expect(result.new_sync_state).toMatchObject({
+      history_id: '100',
+      last_synced_at: state.last_synced_at,
+    });
+  });
+
+  it('repeats a page while some of its threads are unavailable', async () => {
+    list
+      .mockResolvedValueOnce({
+        ...page(['2026-01-20T00:00:00.000Z'], 'p2'),
+        isComplete: false,
+      })
+      .mockResolvedValue(page(['2026-01-05T00:00:00.000Z'], 'p2'));
+
+    await performIncrementalSync('acc', state);
+
+    expect(list.mock.calls.map(([, , options]) => options.cursor)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('does not start over on other errors', async () => {
     request.mockRejectedValue(new NonRetryableError('Forbidden', 403));
 

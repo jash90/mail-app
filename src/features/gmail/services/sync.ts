@@ -10,8 +10,22 @@ import {
 import { SyncError } from '@/src/shared/services/errors';
 import { NonRetryableError } from '@/src/shared/services/rateLimiter';
 
-/** How often to ask for the newest page while Gmail refuses some threads. */
-const FIRST_PAGE_ATTEMPTS = 3;
+/** How often to ask for a page while Gmail refuses some of its threads. */
+const PAGE_ATTEMPTS = 3;
+
+/** List a page, repeating it a few times until all of its threads arrive. */
+const listInboxPage = async (
+  accountId: string,
+  options?: Parameters<typeof listThreads>[2],
+) => {
+  let page = await listThreads(accountId, ['INBOX'], options);
+  const threads = [...page.threads];
+  for (let i = 1; i < PAGE_ATTEMPTS && !page.isComplete; i++) {
+    page = await listThreads(accountId, ['INBOX'], options);
+    threads.push(...page.threads);
+  }
+  return { threads, nextPageToken: page.nextPageToken };
+};
 
 const handleSyncError = (
   result: SyncResult,
@@ -120,9 +134,17 @@ export const performIncrementalSync = async (
     return result;
   } catch (error) {
     if (isHistoryExpired(error)) {
-      return performFullSync(accountId, {
+      const caughtUp = await performFullSync(accountId, {
         refreshSince: syncState.last_synced_at,
       });
+      if (caughtUp.success) return caughtUp;
+
+      // Keep the old cursor, so the next sync catches up from the same point.
+      const { status, error_message } = caughtUp.new_sync_state;
+      return {
+        ...caughtUp,
+        new_sync_state: { ...syncState, status, error_message },
+      };
     }
 
     return handleSyncError(result, error, 'Sync failed', 'API_ERROR');
@@ -163,7 +185,7 @@ export const performFullSync = async (
       let cursor: string | undefined;
       let reachedLastSync = false;
       do {
-        const page = await listThreads(accountId, ['INBOX'], {
+        const page = await listInboxPage(accountId, {
           cursor,
           refreshKnown: true,
         });
@@ -179,14 +201,9 @@ export const performFullSync = async (
       return result;
     }
 
-    // Listing again only fetches the threads that are still missing.
-    for (let attempt = 0; attempt < FIRST_PAGE_ATTEMPTS; attempt++) {
-      const page = await listThreads(accountId, ['INBOX']);
-      result.synced_threads += page.threads.length;
-      result.new_sync_state.next_page_token = page.nextPageToken;
-      if (page.isComplete) break;
-    }
-
+    const page = await listInboxPage(accountId);
+    result.synced_threads = page.threads.length;
+    result.new_sync_state.next_page_token = page.nextPageToken;
     result.new_sync_state.history_id = profile.historyId;
     return result;
   } catch (error) {
