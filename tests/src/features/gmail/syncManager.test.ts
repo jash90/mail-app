@@ -230,7 +230,32 @@ describe('SyncManager', () => {
       // Advance past PAGE_SYNC_DELAY_MS (1500ms)
       await jest.advanceTimersByTimeAsync(2000);
 
-      expect(mockSyncNextPage).toHaveBeenCalledWith('acc1');
+      expect(mockSyncNextPage).toHaveBeenCalledWith('acc1', {
+        acceptPartial: false,
+      });
+    });
+
+    it('repeats a failed page and finally accepts it as partial', async () => {
+      const page = (success: boolean, next_page_token?: string) =>
+        makeSyncResult({
+          success,
+          new_sync_state: { status: 'idle', history_id: 'h1', next_page_token },
+        });
+      mockGetSyncState.mockReturnValue(null);
+      mockPerformFullSync.mockResolvedValue(page(true, 'page2'));
+      mockSyncNextPage
+        .mockResolvedValueOnce(page(false, 'page2'))
+        .mockResolvedValueOnce(page(false, 'page2'))
+        .mockResolvedValueOnce(page(true, 'page3'))
+        .mockResolvedValueOnce(page(true));
+
+      startSyncManager('acc1');
+      await jest.advanceTimersByTimeAsync(20_000);
+
+      expect(
+        mockSyncNextPage.mock.calls.map(([, options]) => options.acceptPartial),
+      ).toEqual([false, false, true, false]);
+      expect(getSyncManagerStatus()).toBe('idle');
     });
   });
 
