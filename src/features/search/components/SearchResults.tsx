@@ -54,10 +54,12 @@ export default function SearchResults({
   if (results.length === 0) {
     return (
       <View className="items-center py-8">
-        {isSearchingGmail && <ActivityIndicator color="white" />}
-        <Text className="mt-2 text-sm text-gray-400">
-          {status ?? 'No results'}
-        </Text>
+        {isSearchingGmail ? (
+          <ActivityIndicator color="white" />
+        ) : (
+          <Text className="text-sm text-gray-300">No results</Text>
+        )}
+        {status && <Text className="mt-2 text-xs text-gray-400">{status}</Text>}
       </View>
     );
   }
