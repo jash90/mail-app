@@ -1,4 +1,8 @@
-import { isKeepsake } from '@/src/features/asks/services/keepsake';
+import {
+  isKeepsake,
+  withoutKeepsakes,
+} from '@/src/features/asks/services/keepsake';
+import type { EmailThread } from '@/src/shared/types';
 
 describe('isKeepsake', () => {
   it.each([
@@ -17,4 +21,13 @@ describe('isKeepsake', () => {
     'Reordering lists in React',
     '',
   ])('lets "%s" go', (subject) => expect(isKeepsake(subject)).toBe(false));
+});
+
+describe('withoutKeepsakes', () => {
+  it('leaves a bill out of what is deleted together', () => {
+    const threads = ['Okazje na dziś', 'Twoja faktura', 'Your order'].map(
+      (subject) => ({ subject }) as EmailThread,
+    );
+    expect(withoutKeepsakes(threads)).toEqual([threads[0]]);
+  });
 });

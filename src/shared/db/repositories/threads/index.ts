@@ -24,4 +24,4 @@ export {
   filterStaleProviderThreadIds,
   searchThreadsWithFilters,
 } from './search';
-export { getThreadsByProviderIds } from './lookup';
+export { getThreadsByIds, getThreadsByProviderIds } from './lookup';

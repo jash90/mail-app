@@ -1,6 +1,6 @@
 import RNFS from 'react-native-fs';
 import { threadEvents } from '@/src/shared/services/threadEvents';
-import type { SpeechPart } from './speechEngine';
+import { enqueue, type SpeechPart } from './speechEngine';
 import type { Voice } from './voices';
 
 const AUDIO_DIR = `${RNFS.CachesDirectoryPath}/tts-audio`;
@@ -46,7 +46,16 @@ export function getAudioPath(
   return `${AUDIO_DIR}/${toFileName(id)}-${key}.wav`;
 }
 
-export async function deleteAudio(id: string): Promise<void> {
+/**
+ * A sentence that is being made cannot be stopped and is written after the
+ * deletion, so it is deleted when the engine is done with it.
+ */
+async function deleteNowAndLater(remove: () => Promise<void>): Promise<void> {
+  await remove();
+  await enqueue(remove);
+}
+
+async function unlinkParts(id: string): Promise<void> {
   const files = await RNFS.readDir(AUDIO_DIR).catch(() => []);
   const prefix = `${toFileName(id)}-`;
   await Promise.all(
@@ -56,13 +65,18 @@ export async function deleteAudio(id: string): Promise<void> {
   );
 }
 
-export async function deleteAllAudio(): Promise<void> {
+export const deleteAudio = (id: string): Promise<void> =>
+  deleteNowAndLater(() => unlinkParts(id));
+
+async function unlinkAll(): Promise<void> {
   await Promise.all(
     [AUDIO_DIR, FORMER_AUDIO_DIR].map((directory) =>
       RNFS.unlink(directory).catch(() => {}),
     ),
   );
 }
+
+export const deleteAllAudio = (): Promise<void> => deleteNowAndLater(unlinkAll);
 
 /** Deletes the oldest files when together they take too much space. */
 export async function limitAudio(): Promise<void> {

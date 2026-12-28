@@ -1,4 +1,4 @@
-import { fixTextEncoding } from '@/src/features/gmail/helpers';
+import { fixTextEncoding } from '@/src/features/gmail';
 import { getCorrespondent } from '@/src/shared/services/participantUtils';
 import type { EmailParticipant, EmailThread } from '@/src/shared/types';
 

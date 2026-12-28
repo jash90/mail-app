@@ -2,6 +2,11 @@ import { buildSenderList } from '@/src/features/asks/services/senderList';
 import type { SenderGroup } from '@/src/shared/db/repositories/threads';
 import type { EmailThread } from '@/src/shared/types';
 
+// The whole feature needs native modules
+jest.mock('@/src/features/gmail', () =>
+  jest.requireActual('@/src/features/gmail/helpers'),
+);
+
 const group = (
   email: string,
   threadCount: number,

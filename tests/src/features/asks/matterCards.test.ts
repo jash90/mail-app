@@ -4,6 +4,11 @@ import { buildMatterCards } from '@/src/features/asks/services/matterCards';
 import type { EmailThread } from '@/src/shared/types';
 import type { AskVerdict, Matter } from '@/src/shared/types/asks';
 
+// The whole feature needs native modules
+jest.mock('@/src/features/gmail', () =>
+  jest.requireActual('@/src/features/gmail/helpers'),
+);
+
 const now = new Date(2026, 11, 28, 9, 0);
 
 const thread = (id: string, sentAt = '2026-12-27T10:00:00.000Z') =>

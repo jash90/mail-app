@@ -24,7 +24,7 @@ import { useSenderTrash } from '../hooks/useSenderTrash';
 import { useTrash } from '../hooks/useTrash';
 import { useUndoNotice } from '../hooks/useUndoNotice';
 import { getAskSections, needsCheck } from '../services/askSections';
-import { isKeepsake } from '../services/keepsake';
+import { isKeepsake, withoutKeepsakes } from '../services/keepsake';
 import { buildMailRows, type MailRow } from '../services/mailRows';
 import { buildMatterCards } from '../services/matterCards';
 import { getProofs } from '../services/proofMail';
@@ -122,6 +122,7 @@ export default function InboxAsks({
       isKeepsake(subject),
     [askIds, sections],
   );
+  const needless = useMemo(() => withoutKeepsakes(sections.info), [sections]);
   const { senders, getThreadsFrom } = useMailSenders(
     accountId,
     userEmail,
@@ -316,7 +317,7 @@ export default function InboxAsks({
         isPickerOpen={isSendersOpen}
         openSender={openSender}
         senders={senders}
-        infoCount={sections.info.length}
+        infoCount={needless.length}
         isKept={isKept}
         getThreadsFrom={getThreadsFrom}
         notice={undoBar}
@@ -327,7 +328,7 @@ export default function InboxAsks({
         }}
         onDelete={trashMany}
         onDeleteSender={trashSender}
-        onDeleteInfo={() => trashMany(sections.info)}
+        onDeleteInfo={() => trashMany(needless)}
         onClose={closeSheet}
       />
     </GestureHandlerRootView>

@@ -2,6 +2,7 @@ import { getActiveProviderName } from '@/src/features/ai';
 import { getMatterOrder } from '@/src/shared/db/repositories/askRecords';
 import type { EmailThread } from '@/src/shared/types';
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import type { AskItem } from '../services/askSections';
 import { getOrderSignature, orderMatters } from '../services/orderMatters';
 import { getAsksKey } from './useAsks';
@@ -19,7 +20,7 @@ export function useMatterOrder(
   { isReady }: { isReady: boolean },
 ) {
   const now = new Date();
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: [
       ...getAsksKey(accountId),
       'order',
@@ -34,5 +35,10 @@ export function useMatterOrder(
     retry: 2,
     retryDelay: RETRY_MS,
   });
-  return data ?? null;
+  // After the last failed try React Query drops the placeholder
+  const lastOrder = useMemo(
+    () => (isError ? getMatterOrder(accountId) : null),
+    [isError, accountId],
+  );
+  return data ?? lastOrder;
 }

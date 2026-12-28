@@ -1,6 +1,6 @@
 import { chunk } from '@/src/shared/services/chunk';
 import type { AskRecord, MatterOrder } from '@/src/shared/types/asks';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { db } from '../client';
 import { summaryCache } from '../schema';
 import { CHUNK_SIZE } from './threads/hydration';
@@ -29,6 +29,24 @@ export function getAskRecords(threadIds: string[]): Map<string, AskRecord> {
     }
   }
   return records;
+}
+
+const status = sql`json_extract(${summaryCache.summary}, '$.verdict.status')`;
+const choice = sql`json_extract(${summaryCache.summary}, '$.choice')`;
+
+/** Threads that ask for something the user has not settled, in all accounts. */
+export function getOpenAskThreadIds(): string[] {
+  return db
+    .select({ key: summaryCache.key })
+    .from(summaryCache)
+    .where(
+      and(
+        like(summaryCache.key, `${ASK_KEY_PREFIX}%`),
+        sql`(${choice} = 'added' or (${choice} is null and ${status} = 'ask'))`,
+      ),
+    )
+    .all()
+    .map(({ key }) => key.slice(ASK_KEY_PREFIX.length));
 }
 
 function saveUnder(key: string, value: AskRecord | MatterOrder): void {

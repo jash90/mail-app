@@ -1,6 +1,11 @@
 import { buildMailRows } from '@/src/features/asks/services/mailRows';
 import type { EmailThread } from '@/src/shared/types';
 
+// The whole feature needs native modules
+jest.mock('@/src/features/gmail', () =>
+  jest.requireActual('@/src/features/gmail/helpers'),
+);
+
 const now = new Date(2026, 11, 28, 9, 0);
 
 const thread = (id: string, email: string, sentAt: Date) =>

@@ -31,7 +31,7 @@ let unloadTimer: ReturnType<typeof setTimeout> | undefined;
 let lastJob: Promise<unknown> = Promise.resolve();
 
 /** One job at a time, or a voice could be changed while it still reads. */
-function enqueue<T>(job: () => Promise<T>): Promise<T> {
+export function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const result = lastJob.then(job);
   lastJob = result.catch(() => {});
   return result;

@@ -1,7 +1,4 @@
-import {
-  decodeHtmlEntities,
-  fixTextEncoding,
-} from '@/src/features/gmail/helpers';
+import { decodeHtmlEntities, fixTextEncoding } from '@/src/features/gmail';
 import type { EmailThread } from '@/src/shared/types';
 import type { Matter, MatterOrder } from '@/src/shared/types/asks';
 import type { AskItem, AskSections } from './askSections';
