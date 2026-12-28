@@ -84,6 +84,9 @@ export type AIProviderErrorCode =
   | 'MODEL_NOT_FOUND'
   | 'MODEL_LOAD_FAILED'
   | 'EMPTY_RESPONSE'
+  /** The provider refuses this input, so sending it again does not help. */
+  | 'REJECTED'
+  | 'UNREADABLE_ANSWER'
   | 'ABORTED';
 
 export class AIProviderError extends AppError {

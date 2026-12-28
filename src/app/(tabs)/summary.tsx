@@ -8,7 +8,7 @@ import { clearSummaryCache } from '@/src/shared/db/repositories/summaryCache';
 import { useSummaryPipeline, type SummaryItem } from '@/src/features/ai';
 import { getInboxUnreadCount, syncLabelThreads } from '@/src/features/gmail';
 import { useAuthStore } from '@/src/shared/store/authStore';
-import { TTSService } from '@/src/features/tts';
+import { deleteSpeechAudio } from '@/src/features/tts';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
@@ -61,7 +61,7 @@ export default function SummaryScreen() {
 
   const handleClearCache = useCallback(() => {
     clearSummaryCache();
-    TTSService.shared().clearCache();
+    deleteSpeechAudio().catch(() => {});
     clearAll();
     console.log('[DEV] Summary + TTS audio cache cleared');
   }, [clearAll]);

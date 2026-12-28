@@ -1,6 +1,8 @@
 import type { ChatMessage } from '../types';
 import { AI } from '@/src/shared/config/constants';
 import { AIProviderError } from '@/src/shared/services/errors';
+import { useAiSettingsStore } from '@/src/shared/store/aiSettingsStore';
+import { resolveCloudModel } from './cloudModels';
 import {
   TOKEN_TRACKING_ENABLED,
   recordTokenUsage,
@@ -66,16 +68,21 @@ function resolveZaiErrorMessage(
 
 // ── Backend config resolver ───────────────────────────────────────────
 
+/** The choice is read from storage, which may still be going on at startup. */
+async function getChosenModel(): Promise<string> {
+  const { persist, getState } = useAiSettingsStore;
+  if (!persist.hasHydrated()) await persist.rehydrate();
+  return resolveCloudModel(getState().cloudModelId).id;
+}
+
 function getBackendConfig(): {
   url: string;
-  model: string;
   headers: Record<string, string>;
   label: string;
 } {
   if (AI.backend === 'openrouter') {
     return {
       url: `${AI.openrouter.baseUrl}/chat/completions`,
-      model: AI.openrouter.model,
       headers: {
         Authorization: `Bearer ${OPENROUTER_API_KEY}`,
         'Content-Type': 'application/json',
@@ -88,7 +95,6 @@ function getBackendConfig(): {
 
   return {
     url: `${AI.zai.baseUrl}/chat/completions`,
-    model: AI.zai.model,
     headers: {
       Authorization: `Bearer ${ZAI_API_KEY}`,
       'Content-Type': 'application/json',
@@ -117,6 +123,19 @@ function parseErrorMessage(
   return `${label} API error: ${status}`;
 }
 
+// ── Options per operation ─────────────────────────────────────────────
+
+/** Sorting has one right answer, and is as good without slow reasoning. */
+const SORTING: AiOperation[] = ['asks'];
+
+const getSamplingOptions = (operation: AiOperation) =>
+  SORTING.includes(operation)
+    ? {
+        temperature: 0,
+        ...(AI.backend === 'zai' && { thinking: { type: 'disabled' } }),
+      }
+    : { temperature: AI.temperature };
+
 // ── Main completion function ──────────────────────────────────────────
 
 export async function chatCompletion(
@@ -125,6 +144,7 @@ export async function chatCompletion(
   operation: AiOperation = 'compose',
 ): Promise<string> {
   const config = getBackendConfig();
+  const model = await getChosenModel();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), AI.timeoutMs);
 
@@ -142,11 +162,20 @@ export async function chatCompletion(
       method: 'POST',
       headers: config.headers,
       body: JSON.stringify({
-        model: config.model,
+        model,
         messages,
-        temperature: AI.temperature,
+        ...getSamplingOptions(operation),
       }),
       signal: controller.signal,
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) throw error;
+      // iOS reports a host blocked by a DNS filter as "bad URL"
+      const { host } = new URL(config.url);
+      throw new AIProviderError(
+        'API_ERROR',
+        `Could not reach ${host}. Check the connection, or a DNS filter or VPN that blocks it.`,
+        error,
+      );
     });
 
     if (!response.ok) {
@@ -156,7 +185,10 @@ export async function chatCompletion(
         response.status,
         config.label,
       );
-      throw new AIProviderError('API_ERROR', msg);
+      throw new AIProviderError(
+        response.status === 400 ? 'REJECTED' : 'API_ERROR',
+        msg,
+      );
     }
 
     const data: ChatCompletionResponse = await response.json();
@@ -176,7 +208,7 @@ export async function chatCompletion(
         data.usage?.completion_tokens ?? estimateTokens(content);
       recordTokenUsage({
         provider: AI.backend,
-        model: config.model,
+        model,
         operation,
         promptTokens,
         completionTokens,

@@ -13,7 +13,7 @@ import {
 export const CHUNK_SIZE = 500;
 
 /** The name used in this thread, or the last one known for the address. */
-const participantName = sql<
+export const participantName = sql<
   string | null
 >`coalesce(${threadParticipants.name}, ${participants.name})`;
 

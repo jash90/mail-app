@@ -128,5 +128,5 @@ export function useTTSTracks(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadKey]);
 
-  return { tracks, summarizing, maxThreads: MAX_THREADS };
+  return { tracks, summarizing };
 }

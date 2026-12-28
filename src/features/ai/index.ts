@@ -12,8 +12,10 @@ export {
   generateEmail,
   generateReply,
 } from './services/api';
+export { CloudModelPicker } from './components/CloudModelPicker';
 export { LocalModelManager } from './components/LocalModelManager';
 export { TOKEN_TRACKING_ENABLED } from './services/tokenTracker';
+export type { ChatMessage } from './types';
 
 // Hooks
 export {

@@ -98,6 +98,13 @@ export async function acquireNetwork(
   };
 }
 
+/**
+ * Acquire the right to make speech. Like network sync, it must not run next to
+ * local AI, because both hold hundreds of megabytes. Cloud AI does not wait.
+ * Returns a release function that MUST be called when done.
+ */
+export const acquireSpeech = acquireNetwork;
+
 export function isAIActive(): boolean {
   return aiActive;
 }

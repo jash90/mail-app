@@ -1,0 +1,27 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.speechengine'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.speechengine"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+  // Put here by scripts/download-speech-engine.js
+  sourceSets {
+    main.jniLibs.srcDirs = ['jniLibs']
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation files('libs/sherpa-onnx.jar')
+}

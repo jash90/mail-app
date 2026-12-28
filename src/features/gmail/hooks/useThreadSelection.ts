@@ -7,7 +7,7 @@ import { analytics } from '@/src/shared/services/analytics';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useState } from 'react';
 
-export function useThreadSelection(accountId: string, selectedLabel: string) {
+export function useThreadSelection(accountId: string, view: string) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const isSelectionMode = selectedIds.size > 0;
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
@@ -16,10 +16,10 @@ export function useThreadSelection(accountId: string, selectedLabel: string) {
   const archiveMutation = useArchiveThread(accountId);
   const markAsReadMutation = useMarkAsRead(accountId);
 
-  // Clear selection when switching labels
+  // Another view may not show the selected threads
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [selectedLabel]);
+  }, [view]);
 
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((prev) => {

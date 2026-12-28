@@ -17,7 +17,7 @@ export const AI = {
     | 'openrouter',
 
   zai: {
-    model: process.env.EXPO_PUBLIC_ZAI_MODEL ?? 'glm-4-flashx',
+    model: process.env.EXPO_PUBLIC_ZAI_MODEL ?? 'glm-5.3',
     baseUrl: 'https://api.z.ai/api/coding/paas/v4',
   },
 

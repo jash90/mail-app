@@ -9,6 +9,7 @@ export const OPERATION_LABELS: Record<string, string> = {
   reply: '↩️ Reply',
   summary: '📝 Summary',
   rerank: '🔀 Rerank',
+  asks: '☑️ Needs you',
 };
 
 export const OPERATION_COLORS: Record<string, string> = {
@@ -16,6 +17,7 @@ export const OPERATION_COLORS: Record<string, string> = {
   reply: 'bg-emerald-500/20',
   summary: 'bg-amber-500/20',
   rerank: 'bg-rose-500/20',
+  asks: 'bg-sky-500/20',
 };
 
 export function formatTime(iso: string): string {

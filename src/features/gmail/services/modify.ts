@@ -136,6 +136,17 @@ export const untrashThread = async (threadId: string) => {
   return ok;
 };
 
+/** Undo trashThread. Gmail alone would leave the thread outside the inbox. */
+export const restoreToInbox = async (threadId: string) => {
+  if (!(await untrashThread(threadId))) return false;
+  return safeModify(`Failed to return thread ${threadId} to the inbox`, () =>
+    gmailRequest(`/threads/${toProviderId(threadId)}/modify`, {
+      method: 'POST',
+      body: JSON.stringify({ addLabelIds: ['INBOX'] }),
+    }),
+  );
+};
+
 export const deleteThread = (threadId: string) => {
   const providerId = toProviderId(threadId);
   return safeModify(`Failed to delete thread ${threadId}`, () =>

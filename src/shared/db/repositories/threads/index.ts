@@ -7,6 +7,12 @@ export {
   getLocalUnreadInboxCount,
   selectThreadsForSummary,
 } from './queries';
+export { getRecentThreads } from './recent';
+export {
+  type SenderGroup,
+  getSenderGroups,
+  getThreadsFromSender,
+} from './senders';
 export {
   updateThreadFlags,
   deleteThread,
@@ -18,4 +24,4 @@ export {
   filterStaleProviderThreadIds,
   searchThreadsWithFilters,
 } from './search';
-export { getThreadsByProviderIds } from './lookup';
+export { getThreadsByIds, getThreadsByProviderIds } from './lookup';

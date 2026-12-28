@@ -4,13 +4,16 @@ import {
   getSummaryCacheBatch,
   summarizeEmail,
 } from '@/src/features/ai';
+import { InboxAsks, toQueue } from '@/src/features/asks';
 import { fixTextEncoding } from '@/src/features/gmail';
 import EmailComponent from '@/src/features/gmail/components/EmailComponent';
 import FolderPickerModal from '@/src/features/gmail/components/FolderPickerModal';
-import InboxLayoutToggle from '@/src/features/gmail/components/InboxLayoutToggle';
+import InboxLayoutPicker from '@/src/features/gmail/components/InboxLayoutPicker';
+import InboxSenders from '@/src/features/gmail/components/InboxSenders';
 import InboxTiles from '@/src/features/gmail/components/InboxTiles';
 import SelectionActionBar from '@/src/features/gmail/components/SelectionActionBar';
 import { useInboxData } from '@/src/features/gmail/hooks/useInboxData';
+import { useInboxSenders } from '@/src/features/gmail/hooks/useInboxSenders';
 import { useInboxTiles } from '@/src/features/gmail/hooks/useInboxTiles';
 import { useThreadSelection } from '@/src/features/gmail/hooks/useThreadSelection';
 import { SearchModal } from '@/src/features/search/components';
@@ -45,14 +48,25 @@ export default function ListScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
 
   const inbox = useInboxData(accountId);
-  const selection = useThreadSelection(accountId, inbox.selectedLabel);
+  const layout = useInboxLayoutStore((s) => s.layout);
+  const showTiles = layout === 'tiles';
+  const showSenders = layout === 'senders';
+  // The AI only reads the inbox, so other folders stay a list
+  const showAsks = layout === 'asks' && inbox.selectedLabel === 'INBOX';
+  const selection = useThreadSelection(
+    accountId,
+    showSenders ? `${inbox.selectedLabel}:senders` : inbox.selectedLabel,
+  );
 
   const { data: importanceMap } = useContactImportance(accountId, userEmail);
 
-  const showTiles = useInboxLayoutStore((s) => s.layout === 'tiles');
   const tiles = useInboxTiles(accountId, userEmail, inbox.threads, {
     enabled: showTiles,
     isComplete: !inbox.hasNextPage,
+  });
+  const senders = useInboxSenders(accountId, userEmail, inbox.selectedLabel, {
+    enabled: showSenders,
+    selectedIds: selection.selectedIds,
   });
 
   const unreadThreads = useMemo(
@@ -98,6 +112,15 @@ export default function ListScreen() {
       }
     },
     [selection, router],
+  );
+
+  const handleOpenQueued = useCallback(
+    (id: string, queue: string[] = []) =>
+      router.push({
+        pathname: '/thread/[id]',
+        params: { id, queue: toQueue(queue) },
+      }),
+    [router],
   );
 
   const handleLongPress = useCallback(
@@ -152,7 +175,7 @@ export default function ListScreen() {
     [importanceMap, handlePress, handleLongPress, selectedIds, isSelectionMode],
   );
 
-  if (isError) {
+  if (isError || senders.isError) {
     return (
       <StyledSafeAreaView className="flex-1 items-center justify-center bg-black">
         <Text className="mb-4 text-red-400">Failed to load emails</Text>
@@ -196,12 +219,14 @@ export default function ListScreen() {
         >
           <Icon name="folder" size={20} color="#818cf8" />
           <Text className="text-4xl font-bold text-white">
-            {getLabelDisplayName(selectedLabel, labels)}
+            {showAsks
+              ? 'Needs you'
+              : getLabelDisplayName(selectedLabel, labels)}
           </Text>
           <Icon name="arrow-down" size={12} color="#a1a1aa" />
         </Pressable>
         <View className="flex-row items-center gap-5">
-          <InboxLayoutToggle />
+          <InboxLayoutPicker />
           <Pressable onPress={() => setSearchVisible(true)} hitSlop={8}>
             <Icon name="magnifier" size={18} color="#818cf8" />
           </Pressable>
@@ -235,6 +260,18 @@ export default function ListScreen() {
 
       {isLoading || (isSyncingLabel && threads.length === 0) ? (
         <ListSkeleton />
+      ) : showAsks ? (
+        <InboxAsks
+          refreshControl={listProps.refreshControl}
+          onEndReached={listProps.onEndReached}
+          onEndReachedThreshold={listProps.onEndReachedThreshold}
+          footer={listProps.ListFooterComponent}
+          threads={threads}
+          accountId={accountId}
+          userName={user?.name ?? ''}
+          userEmail={userEmail}
+          onOpenMail={handleOpenQueued}
+        />
       ) : showTiles ? (
         <InboxTiles
           {...listProps}
@@ -244,6 +281,15 @@ export default function ListScreen() {
           onLongPress={handleLongPress}
           selectedIds={selectedIds}
           isSelectionMode={isSelectionMode}
+        />
+      ) : showSenders ? (
+        <InboxSenders
+          refreshControl={listProps.refreshControl}
+          rows={senders.rows}
+          onToggle={senders.toggleSender}
+          onShowMore={senders.showMore}
+          renderThread={renderItem}
+          selectedIds={selectedIds}
         />
       ) : (
         <FlashList

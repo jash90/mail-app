@@ -8,6 +8,9 @@ export const gmailKeys = {
       ...(labelIds ?? []),
       ...(sortMode ? [sortMode] : []),
     ] as const,
+  /** Refreshed together with the threads of the same labels. */
+  senders: (accountId: string, labelIds: string[]) =>
+    [...gmailKeys.threads(accountId, labelIds), 'by-sender'] as const,
   thread: (accountId: string, threadId: string) =>
     [...gmailKeys.all, 'thread', accountId, threadId] as const,
   messages: (accountId: string, threadId: string) =>

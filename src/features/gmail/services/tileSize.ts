@@ -1,4 +1,5 @@
 import type { SenderReading } from '@/src/shared/db/repositories/stats/senderReading';
+import { getCorrespondent } from '@/src/shared/services/participantUtils';
 import type { EmailThread } from '@/src/shared/types';
 
 /** From a full-width card down to a quarter of a row. */
@@ -34,10 +35,10 @@ export function getThreadTileSize(
   sizes: Map<string, TileSize> | undefined,
   userEmail: string,
 ): TileSize {
-  const sender = thread.participants
-    .map(({ email }) => email.toLowerCase())
-    .find((email) => email !== userEmail.toLowerCase());
-  return (sender && sizes?.get(sender)) || DEFAULT_TILE_SIZE;
+  const sender = getCorrespondent(thread.participants, userEmail);
+  return (
+    (sender && sizes?.get(sender.email.toLowerCase())) || DEFAULT_TILE_SIZE
+  );
 }
 
 /** Tile size per sender: the more of their mail you read, the bigger it is. */

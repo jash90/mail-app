@@ -1,6 +1,7 @@
 import { db } from '../client';
 import { summaryCache } from '../schema';
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, notLike } from 'drizzle-orm';
+import { ASK_KEY_PREFIX } from './askRecords';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -41,7 +42,9 @@ export function setSummaryCache(key: string, summary: string): void {
     .run();
 }
 
-/** Delete all summary cache entries. */
+/** Delete all summaries. What the user decided about asks stays. */
 export function clearSummaryCache(): void {
-  db.delete(summaryCache).run();
+  db.delete(summaryCache)
+    .where(notLike(summaryCache.key, `${ASK_KEY_PREFIX}%`))
+    .run();
 }
