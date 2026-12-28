@@ -25,6 +25,7 @@ export {
   archiveThread,
   trashThread,
   untrashThread,
+  restoreToInbox,
   deleteThread,
 } from './services/modify';
 export {

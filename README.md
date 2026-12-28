@@ -10,7 +10,7 @@ React Native email client built with Expo SDK 58. Connects to Gmail API, support
 - **State:** Zustand + SecureStore (auth, settings), React Query (server data)
 - **Database:** SQLite + Drizzle ORM (WAL mode, auto-migrations)
 - **Auth:** Google Sign-In with OAuth 2.0
-- **AI Cloud:** Z.AI (glm-4.7-flashx) for email generation and summaries
+- **AI Cloud:** Z.AI (GLM models, chosen in Settings) for email generation, summaries and sorting
 - **AI Local:** llama.rn (llama.cpp) with GGUF models (Llama 3.2 3B, Bielik 4.5B, Qwen 3 4B)
 - **TTS:** Offline Polish/English text-to-speech via sherpa-onnx (VITS-Piper models)
 

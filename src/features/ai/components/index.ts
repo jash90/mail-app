@@ -1,4 +1,5 @@
 // AI Components barrel
+export { CloudModelPicker } from './CloudModelPicker';
 export { LocalModelManager } from './LocalModelManager';
 export { ModelCard } from './ModelCard';
 export { TotalCard } from './TotalCard';

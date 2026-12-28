@@ -1,10 +1,11 @@
+import { getNextInQueue } from '@/src/features/asks';
 import { useAIReply } from '@/src/features/ai/hooks/useAIReply';
 import { useThreadDetail } from '@/src/features/gmail/hooks/useThreadDetail';
 import { ThreadMessageItem } from '@/src/features/gmail/components/ThreadMessageItem';
 import { DismissableErrorBoundary } from '@/src/shared/components/DismissableErrorBoundary';
 import { StyledSafeAreaView } from '@/src/shared/components/StyledSafeAreaView';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import {
   ActivityIndicator,
@@ -20,7 +21,9 @@ export { DismissableErrorBoundary as ErrorBoundary };
 const scrollContentStyle = { paddingBottom: 120 } as const;
 
 export default function ThreadScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { id, queue } = useLocalSearchParams<{ id: string; queue?: string }>();
+  const nextId = getNextInQueue(queue, id);
   const detail = useThreadDetail(id);
 
   const onGenerated = useCallback(
@@ -87,6 +90,22 @@ export default function ThreadScreen() {
         >
           {thread.subject}
         </Text>
+
+        {nextId && (
+          <Pressable
+            className="min-h-11 flex-row items-center gap-2 rounded-full bg-zinc-800 px-4"
+            onPress={() =>
+              router.replace({
+                pathname: '/thread/[id]',
+                params: { id: nextId, queue },
+              })
+            }
+            accessibilityRole="button"
+          >
+            <Text className="text-sm font-bold text-white">Next</Text>
+            <Icon name="arrow-right" size={12} color="white" />
+          </Pressable>
+        )}
 
         <Pressable
           className="items-center justify-center rounded-2xl p-2"

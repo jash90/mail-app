@@ -1,7 +1,8 @@
 import type { EmailThread } from '@/src/shared/types';
-import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../client';
 import { threadLabels, threads } from '../../schema';
+import { inLabels } from './filters';
 import { getThreadColumns, getSenderEmails, hydrateThreads } from './hydration';
 import { getContactImportanceMap } from '../stats';
 
@@ -42,36 +43,10 @@ export function getThreadsPaginated(
     }
   })();
 
-  const conditions = [eq(threads.accountId, accountId)];
-
-  // Trash and spam are the only views that show removed threads
-  if (!labelIds?.includes('TRASH') && !labelIds?.includes('SPAM')) {
-    conditions.push(eq(threads.isTrashed, false));
-    conditions.push(eq(threads.isArchived, false));
-  }
-
-  if (labelIds?.length) {
-    // EXISTS instead of a join keeps one row per thread, so the database can
-    // walk the date index and stop after a single page.
-    conditions.push(
-      exists(
-        db
-          .select({ found: sql`1` })
-          .from(threadLabels)
-          .where(
-            and(
-              eq(threadLabels.threadId, threads.id),
-              inArray(threadLabels.labelId, labelIds),
-            ),
-          ),
-      ),
-    );
-  }
-
   const threadRows = db
     .select()
     .from(threads)
-    .where(and(...conditions))
+    .where(inLabels(accountId, labelIds))
     .orderBy(orderBy, desc(threads.lastMessageAt))
     .limit(limit)
     .offset(offset)
