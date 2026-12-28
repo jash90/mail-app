@@ -42,6 +42,7 @@ jest.mock('@/src/shared/services/sentry', () => ({
 jest.mock('@/src/shared/services/resourceLock', () => ({
   acquireAI: jest.fn(() => Promise.resolve(jest.fn())),
   acquireNetwork: jest.fn(() => Promise.resolve(jest.fn())),
+  acquireSpeech: jest.fn(() => Promise.resolve(jest.fn())),
   registerLocalAICheck: jest.fn(),
   isAIActive: jest.fn(() => false),
 }));

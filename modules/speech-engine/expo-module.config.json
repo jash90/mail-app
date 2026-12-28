@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SpeechEngineModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.speechengine.SpeechEngineModule"]
+  }
+}

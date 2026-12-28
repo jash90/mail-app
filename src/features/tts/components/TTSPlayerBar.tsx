@@ -1,7 +1,8 @@
 import { memo, Fragment } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import Icon from '@expo/vector-icons/SimpleLineIcons';
-import type { TTSQueueState } from '@/src/features/tts/types';
+import { useInstallLabel } from '../hooks/useInstallLabel';
+import type { TTSQueueState } from '../types';
 
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
@@ -24,8 +25,8 @@ export const TTSPlayerBar = memo(function TTSPlayerBar({
   next,
   prev,
 }: TTSPlayerBarProps) {
-  const currentTrack =
-    state.currentIndex >= 0 ? state.tracks[state.currentIndex] : null;
+  const { track: currentTrack, isPaused, isWaiting, error } = state;
+  const installLabel = useInstallLabel();
 
   const hasContent =
     currentTrack || state.tracks.length > 0 || state.summarizing;
@@ -45,37 +46,55 @@ export const TTSPlayerBar = memo(function TTSPlayerBar({
               </Text>
             </View>
             <View className="flex-row items-center gap-4">
-              <Pressable onPress={prev} hitSlop={HIT_SLOP}>
+              <Pressable
+                onPress={prev}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Previous summary"
+              >
                 <Icon name="control-rewind" size={16} color="white" />
               </Pressable>
               <Pressable
-                onPress={state.isPlaying ? pause : resume}
+                onPress={isPaused ? resume : pause}
                 hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={isPaused ? 'Continue' : 'Pause'}
               >
                 <Icon
-                  name={state.isPlaying ? 'control-pause' : 'control-play'}
+                  name={isPaused ? 'control-play' : 'control-pause'}
                   size={20}
                   color="#818cf8"
                 />
               </Pressable>
-              <Pressable onPress={next} hitSlop={HIT_SLOP}>
+              <Pressable
+                onPress={next}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Next summary"
+              >
                 <Icon name="control-forward" size={16} color="white" />
               </Pressable>
-              <Pressable onPress={stop} hitSlop={HIT_SLOP}>
+              <Pressable
+                onPress={stop}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Stop reading"
+              >
                 <Icon name="close" size={14} color="#a1a1aa" />
               </Pressable>
             </View>
           </View>
-          {state.isLoading && (
-            <ActivityIndicator
-              size="small"
-              color="#818cf8"
-              className="mt-2 self-start"
-            />
+          {isWaiting && (
+            <View className="mt-2 flex-row items-center">
+              <ActivityIndicator size="small" color="#818cf8" />
+              <Text className="ml-2 text-xs text-zinc-400">
+                {installLabel ?? 'Preparing the voice…'}
+              </Text>
+            </View>
           )}
-          {state.error && (
-            <Text className="mt-1 text-xs text-red-400" numberOfLines={1}>
-              {state.error}
+          {error && (
+            <Text className="mt-1 text-xs text-red-400" numberOfLines={2}>
+              {error}
             </Text>
           )}
         </Fragment>
@@ -92,6 +111,7 @@ export const TTSPlayerBar = memo(function TTSPlayerBar({
             onPress={play}
             className="flex-row items-center"
             hitSlop={HIT_SLOP}
+            accessibilityRole="button"
           >
             <Icon name="control-play" size={16} color="#818cf8" />
             <Text className="ml-2 text-sm text-zinc-400">

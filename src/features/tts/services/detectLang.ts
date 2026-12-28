@@ -1,42 +1,31 @@
 import { francAll } from 'franc-min';
-import { TTS_MODELS, DEFAULT_LANG } from './models';
+import type { SpeechLanguage } from './voices';
 
-const ISO3_TO_1: Record<string, string> = {
-  pol: 'pl',
-  eng: 'en',
-  deu: 'de',
-  fra: 'fr',
-  spa: 'es',
-  ita: 'it',
-  por: 'pt',
-  nld: 'nl',
-  rus: 'ru',
-  ukr: 'uk',
-  ces: 'cs',
-  slk: 'sk',
-};
+export const DEFAULT_LANG: SpeechLanguage = 'en';
 
-const PL_DIACRITICS = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+/** Shorter texts say too little about their language. */
+const MIN_LENGTH = 20;
 
-export function detectLang(text: string): string {
-  if (text.length < 20) return DEFAULT_LANG;
+/** Letters that Polish has and English does not. */
+const POLISH_LETTERS = /[ąćęłńóśźż]/gi;
 
-  const results = francAll(text, { minLength: 20 });
-  const top = results[0];
-  if (!top || top[0] === 'und') return DEFAULT_LANG;
+/** One such letter in this many is a Polish text, fewer may be just a name. */
+const LETTERS_PER_POLISH_LETTER = 40;
 
-  let detected = top[0];
-
-  // Polish diacritics are unique — if present and pol ranks in top 3, prefer it
-  if (detected !== 'pol' && PL_DIACRITICS.test(text)) {
-    const polRank = results.findIndex((r) => r[0] === 'pol');
-    if (polRank !== -1 && polRank < 3) {
-      detected = 'pol';
-    }
+/**
+ * Chooses between the languages the voices speak. Comparing only these two
+ * keeps a Polish text from being taken for Czech or Croatian, and then read
+ * by an English voice.
+ */
+export function detectLang(text: string): SpeechLanguage {
+  const polishLetters = text.match(POLISH_LETTERS)?.length ?? 0;
+  if (polishLetters * LETTERS_PER_POLISH_LETTER >= Math.max(text.length, 1)) {
+    return 'pl';
   }
 
-  const lang1 = ISO3_TO_1[detected] ?? DEFAULT_LANG;
-  const finalLang = lang1 in TTS_MODELS ? lang1 : DEFAULT_LANG;
-
-  return finalLang;
+  const [best] = francAll(text, {
+    only: ['pol', 'eng'],
+    minLength: MIN_LENGTH,
+  });
+  return best?.[0] === 'pol' ? 'pl' : DEFAULT_LANG;
 }

@@ -58,3 +58,9 @@ fastlane/report.xml
 
 # Personal agent preferences
 AGENTS.local.md
+
+# Speech library, downloaded by scripts/download-speech-engine.js
+modules/speech-engine/android/build/
+modules/speech-engine/android/libs/
+modules/speech-engine/android/jniLibs/
+modules/speech-engine/ios/Frameworks/

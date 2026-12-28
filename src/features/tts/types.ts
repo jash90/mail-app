@@ -1,17 +1,15 @@
+import type { ReadingState } from './services/readingQueue';
+import type { SpeechLanguage } from './services/voices';
+
 export interface TTSTrack {
   threadId: string;
   senderName: string;
   summarySnippet: string;
   fullSummary: string;
-  lang: string;
+  lang: SpeechLanguage;
 }
 
-export interface TTSQueueState {
+export interface TTSQueueState extends ReadingState {
   tracks: TTSTrack[];
-  currentIndex: number;
-  isPlaying: boolean;
-  isLoading: boolean;
-  error: string | null;
-  pendingCount: number;
   summarizing: boolean;
 }

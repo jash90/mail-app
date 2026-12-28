@@ -171,5 +171,5 @@ This codebase enforces SOLID. Detailed project-specific examples are in `.claude
 - **Pinned versions** (`expo.install.exclude` in `package.json`):
   - `expo-router` stays on `58.0.35`: from 58.1.0 a screen shown after a `Stack.Protected` guard flips never gets focus ([expo#55445](https://github.com/expo/expo/issues/55445)). Unpin once the fix ships.
   - `@sentry/react-native` is newer than Expo's recommendation because Expo Router 58 needs 8.33+.
-  - `metro*` dev dependencies must match the version in `@expo/metro`; without them an old Metro from `react-native-sherpa-onnx-offline-tts` gets hoisted and breaks UniWind.
+  - `metro*` dev dependencies must match the version in `@expo/metro`; another Metro in the tree breaks UniWind.
 - **Node:** 22.13+, 24.3+ or 26+. Odd releases such as 25 are not supported by Expo SDK 58.

@@ -14,41 +14,14 @@ export function useEmailTTSQueue(
   unreadThreads: EmailThread[],
   deps: TTSTracksDeps,
 ) {
-  const { tracks, summarizing, maxThreads } = useTTSTracks(unreadThreads, deps);
-  const {
-    currentIndex,
-    isPlaying,
-    isLoading,
-    error,
-    play,
-    pause,
-    resume,
-    stop,
-    next,
-    prev,
-  } = useTTSPlayer(tracks);
+  const { tracks, summarizing } = useTTSTracks(unreadThreads, deps);
+  const { queue, state: reading } = useTTSPlayer(tracks, summarizing);
 
   const state: TTSQueueState = useMemo(
-    () => ({
-      tracks,
-      currentIndex,
-      isPlaying,
-      isLoading,
-      error,
-      pendingCount: Math.min(unreadThreads.length, maxThreads) - tracks.length,
-      summarizing,
-    }),
-    [
-      tracks,
-      currentIndex,
-      isPlaying,
-      isLoading,
-      error,
-      unreadThreads.length,
-      maxThreads,
-      summarizing,
-    ],
+    () => ({ ...reading, tracks, summarizing }),
+    [reading, tracks, summarizing],
   );
+  const { play, pause, resume, stop, next, prev } = queue;
 
   return { state, play, pause, resume, stop, next, prev };
 }

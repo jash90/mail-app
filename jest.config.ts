@@ -4,7 +4,7 @@ const config: Config = {
   preset: 'jest-expo/ios',
   roots: ['<rootDir>/tests'],
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|@shopify/.*|posthog-react-native|drizzle-orm|uniwind)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|@shopify/.*|posthog-react-native|drizzle-orm|uniwind|verbalis|franc-min|trigram-utils|n-gram|collapse-white-space)',
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',

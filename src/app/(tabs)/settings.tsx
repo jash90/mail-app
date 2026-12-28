@@ -5,7 +5,11 @@ import {
   TOKEN_TRACKING_ENABLED,
 } from '@/src/features/ai';
 import { clearTokenCache } from '@/src/features/gmail';
-import { TTSService } from '@/src/features/tts';
+import {
+  deleteSpeechAudio,
+  deleteSpeechData,
+  VoicePicker,
+} from '@/src/features/tts';
 import { analytics } from '@/src/shared/services/analytics';
 import { clearLocalData } from '@/src/shared/db/repositories/localData';
 import { queryClient } from '@/src/shared/services/queryClient';
@@ -36,6 +40,8 @@ export default function SettingsScreen() {
     Sentry.setUser(null);
     analytics.logout();
     clearLocalData();
+    // The audio says what is in the mail of this account
+    deleteSpeechAudio().catch(() => {});
     queryClient.clear();
     clearUser();
     clearTokenCache();
@@ -54,8 +60,7 @@ export default function SettingsScreen() {
           text: 'Usuń i wyloguj',
           style: 'destructive',
           onPress: async () => {
-            await TTSService.shared().clearCache();
-            TTSService.shared().destroy();
+            await deleteSpeechData();
             handleLogout();
           },
         },
@@ -83,6 +88,7 @@ export default function SettingsScreen() {
 
         <View className="mt-6 gap-1">
           <CloudModelPicker />
+          <VoicePicker />
 
           <Pressable
             className="flex-row items-center justify-between rounded-xl bg-zinc-900 px-4 py-3.5"
