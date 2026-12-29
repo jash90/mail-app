@@ -11,6 +11,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use wry::dpi::{LogicalPosition, LogicalSize};
+use wry::raw_window_handle::HasWindowHandle;
 use wry::{NewWindowResponse, PermissionResponse, WebContext, WebViewBuilder};
 
 /// A page that kills its process at once is not loaded for ever.
@@ -26,16 +27,20 @@ pub struct Reports {
     exit: Cell<Option<FocusDirection>>,
     #[cfg(target_os = "macos")]
     key_handed_on: Cell<bool>,
+    #[cfg(target_os = "windows")]
+    view_lost: Cell<bool>,
+    /// The user went on with a key that the page has no use for.
+    #[cfg(target_os = "windows")]
+    page_left: Cell<bool>,
 }
 
 impl Reports {
     /// Whether the engine may go there. It asks about everything, so whatever
     /// is not our own page is a link the user followed.
     fn allows(&self, url: &str) -> bool {
-        // WebKit calls a page given as text `about:blank`, WebView2 may call
-        // it by its `data:` form. Nobody but us loads one, except for Reload
-        // in the menu of the page, which would leave it empty.
-        if url == "about:blank" || url.starts_with("data:") {
+        // Nobody but us loads a page of our own, except for Reload in the menu
+        // of the page, which would leave it empty.
+        if platform::is_own_page(url) {
             let own = self.own_loads.get();
             self.own_loads.set(own.saturating_sub(1));
             return own > 0;
@@ -53,7 +58,7 @@ impl Reports {
         self.ctx.request_repaint();
     }
 
-    fn lose_page(&self) {
+    pub fn lose_page(&self) {
         self.page_lost.set(true);
         self.ctx.request_repaint();
     }
@@ -82,24 +87,40 @@ impl Reports {
         self.key_handed_on.set(true);
         self.ctx.request_repaint();
     }
+
+    #[cfg(target_os = "windows")]
+    pub fn lose_view(&self) {
+        self.view_lost.set(true);
+        self.ctx.request_repaint();
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn leave_page(&self) {
+        self.page_left.set(true);
+        self.ctx.request_repaint();
+    }
 }
 
 struct Desktop {
     view: wry::WebView,
     page: String,
-    is_visible: bool,
+    area: Option<WebArea>,
     reports: Rc<Reports>,
     revived_at: Option<Instant>,
+    is_lost: bool,
     #[cfg(target_os = "macos")]
     _events: platform::EventMonitor,
+    #[cfg(target_os = "windows")]
+    pages: platform::Pages,
     /// wry wants it to outlive the view, so it stands after it.
-    _context: WebContext,
+    #[cfg_attr(target_os = "macos", expect(dead_code))]
+    context: WebContext,
 }
 
 /// Creates the web view in the window, hidden.
 pub fn open(cc: &eframe::CreationContext<'_>, data_dir: &Path) -> Option<Box<dyn WebView>> {
     if !platform::shows_pages() {
-        log::warn!("the web view of this system is too old, mails show as text");
+        log::warn!("the web view of this system is missing or too old, mails show as text");
         return None;
     }
     match Desktop::new(cc, data_dir) {
@@ -121,12 +142,45 @@ impl Desktop {
             exit: Cell::new(None),
             #[cfg(target_os = "macos")]
             key_handed_on: Cell::new(false),
+            #[cfg(target_os = "windows")]
+            view_lost: Cell::new(false),
+            #[cfg(target_os = "windows")]
+            page_left: Cell::new(false),
         });
         // Only Windows uses the folder. Without one it writes beside the program.
         let mut context = WebContext::new(Some(data_dir.join("web-view")));
-        let (navigation, new_window) = (Rc::clone(&reports), Rc::clone(&reports));
-        let process = Rc::clone(&reports);
-        let builder = WebViewBuilder::new_with_web_context(&mut context)
+        #[cfg(target_os = "windows")]
+        let pages = platform::Pages::default();
+        let view = Desktop::make_view(
+            cc,
+            &mut context,
+            &reports,
+            #[cfg(target_os = "windows")]
+            &pages,
+        )?;
+        Ok(Desktop {
+            #[cfg(target_os = "macos")]
+            _events: platform::attach(&view, &reports)?,
+            view,
+            page: String::new(),
+            area: None,
+            reports,
+            revived_at: None,
+            is_lost: false,
+            #[cfg(target_os = "windows")]
+            pages,
+            context,
+        })
+    }
+
+    fn make_view(
+        window: &impl HasWindowHandle,
+        context: &mut WebContext,
+        reports: &Rc<Reports>,
+        #[cfg(target_os = "windows")] pages: &platform::Pages,
+    ) -> wry::Result<wry::WebView> {
+        let (navigation, new_window) = (Rc::clone(reports), Rc::clone(reports));
+        let builder = WebViewBuilder::new_with_web_context(context)
             .with_visible(false)
             .with_focused(false)
             .with_background_color((0, 0, 0, 255))
@@ -141,40 +195,72 @@ impl Desktop {
                 NewWindowResponse::Deny
             });
         #[cfg(target_os = "macos")]
-        let builder = platform::configure(builder, move || process.lose_page())?;
+        let builder = {
+            let process = Rc::clone(reports);
+            platform::configure(builder, move || process.lose_page())?
+        };
+        #[cfg(target_os = "windows")]
+        let builder = pages.serve(builder);
         // Never `build`: it replaces the view of winit, which then panics.
-        let view = builder.build_as_child(cc)?;
+        let view = builder.build_as_child(window)?;
         #[cfg(target_os = "windows")]
-        platform::on_lost_page(&view, move || process.lose_page())?;
-        #[cfg(target_os = "windows")]
-        platform::on_exit(&view, Rc::clone(&reports))?;
-        Ok(Desktop {
-            #[cfg(target_os = "macos")]
-            _events: platform::attach(&view, &reports)?,
-            view,
-            page: String::new(),
-            is_visible: false,
-            reports,
-            revived_at: None,
-            _context: context,
-        })
+        platform::attach(&view, reports)?;
+        Ok(view)
     }
 
     fn load_page(&self) {
         self.reports.own_loads.update(|loads| loads + 1);
+        #[cfg(target_os = "macos")]
         report(self.view.load_html(&self.page));
+        #[cfg(target_os = "windows")]
+        report(self.pages.load(&self.view, &self.page));
     }
 
     /// The process of a page can die, for example when memory runs out.
     fn revive_page(&mut self) {
-        let is_too_soon = self
-            .revived_at
-            .is_some_and(|at| at.elapsed() < REST_AFTER_REVIVAL);
-        if self.page.is_empty() || is_too_soon {
+        if self.page.is_empty() || self.was_just_revived() {
             return;
         }
         self.revived_at = Some(Instant::now());
         self.load_page();
+    }
+
+    /// On Windows the whole browser can die as well. That closes the view, and
+    /// only a new one shows anything again.
+    #[cfg(target_os = "windows")]
+    fn revive_view(&mut self) {
+        if self.was_just_revived() {
+            log::warn!("the browser died again, mails show as text");
+            self.give_up();
+            return;
+        }
+        self.revived_at = Some(Instant::now());
+        if let Err(error) = self.replace_view() {
+            log::warn!("no new web view, mails show as text: {error}");
+            self.give_up();
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn give_up(&mut self) {
+        self.is_lost = true;
+        self.reports.ctx.request_repaint();
+    }
+
+    #[cfg(target_os = "windows")]
+    fn replace_view(&mut self) -> wry::Result<()> {
+        let window = platform::window_of(&self.view)?;
+        self.view = Desktop::make_view(&window, &mut self.context, &self.reports, &self.pages)?;
+        self.reports.own_loads.set(0);
+        self.load_page();
+        let area = self.area.take();
+        self.place(area);
+        Ok(())
+    }
+
+    fn was_just_revived(&self) -> bool {
+        let revived_at = self.revived_at;
+        revived_at.is_some_and(|at| at.elapsed() < REST_AFTER_REVIVAL)
     }
 }
 
@@ -191,9 +277,10 @@ impl WebView for Desktop {
             // A hidden view would keep the keyboard.
             report(self.view.focus_parent());
         }
-        if self.is_visible != area.is_some() {
-            self.is_visible = area.is_some();
-            report(self.view.set_visible(self.is_visible));
+        let was_visible = self.area.is_some();
+        self.area = area;
+        if was_visible != area.is_some() {
+            report(self.view.set_visible(area.is_some()));
         }
     }
 
@@ -212,20 +299,30 @@ impl WebView for Desktop {
     }
 
     fn take_links(&mut self) -> Vec<String> {
+        #[cfg(target_os = "windows")]
+        if self.reports.view_lost.take() {
+            self.revive_view();
+        }
         if self.reports.page_lost.take() {
             self.revive_page();
         }
         // The key has reached egui by now
         #[cfg(target_os = "macos")]
-        if self.reports.key_handed_on.take() && self.is_visible {
+        if self.reports.key_handed_on.take() && self.area.is_some() {
             report(self.view.focus());
         }
         // On Windows a click beside the page leaves the keyboard in it.
         #[cfg(target_os = "windows")]
-        if self.reports.ctx.input(|input| input.pointer.any_pressed()) {
+        if self.reports.page_left.take()
+            || self.reports.ctx.input(|input| input.pointer.any_pressed())
+        {
             report(self.view.focus_parent());
         }
         self.reports.links.take()
+    }
+
+    fn is_lost(&self) -> bool {
+        self.is_lost
     }
 }
 

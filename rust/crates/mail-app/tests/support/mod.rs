@@ -49,6 +49,7 @@ pub struct Outside {
     calls: Rc<RefCell<Vec<Call>>>,
     /// Links the user is about to follow in the page.
     links: Rc<RefCell<Vec<String>>>,
+    is_lost: Rc<Cell<bool>>,
     opened: Rc<RefCell<Vec<String>>>,
     effects: Rc<RefCell<Vec<Effect>>>,
     events: Rc<RefCell<Vec<Event>>>,
@@ -74,6 +75,9 @@ impl WebView for Outside {
     }
     fn take_links(&mut self) -> Vec<String> {
         self.links.take()
+    }
+    fn is_lost(&self) -> bool {
+        self.is_lost.get()
     }
 }
 
@@ -113,6 +117,11 @@ impl Outside {
 
     pub fn follow(&self, link: &str) {
         self.links.borrow_mut().push(link.to_owned());
+    }
+
+    /// The engine of the web view is gone and does not come back.
+    pub fn lose_web_view(&self) {
+        self.is_lost.set(true);
     }
 
     pub fn take_opened(&self) -> Vec<String> {

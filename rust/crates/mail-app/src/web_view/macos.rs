@@ -43,6 +43,11 @@ pub fn shows_pages() -> bool {
     })
 }
 
+/// WebKit calls a page that is given as text like this.
+pub fn is_own_page(url: &str) -> bool {
+    url == "about:blank"
+}
+
 pub fn configure(
     builder: WebViewBuilder<'_>,
     on_lost_page: impl Fn() + 'static,

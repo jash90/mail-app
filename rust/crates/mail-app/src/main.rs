@@ -10,10 +10,12 @@ fn main() -> eframe::Result {
 
     env_logger::init();
     let data_dir = dirs::data_local_dir().unwrap_or_default().join(APP_ID);
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id(APP_ID)
             .with_title(NAME)
+            .with_icon(icon.expect("a picture"))
             .with_inner_size([1100.0, 760.0])
             .with_min_inner_size([360.0, 480.0]),
         ..Default::default()

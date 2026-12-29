@@ -134,6 +134,23 @@ fn a_thread_without_a_web_view_shows_its_text() {
 }
 
 #[test]
+fn a_lost_web_view_leaves_the_text_of_the_thread() {
+    let (mut window, outside) = setup(PHONE).open();
+    open(&mut window, "Zimowy przegląd ogrodu");
+    assert_eq!(outside.take_calls().len(), 2, "loaded and placed");
+    let text = "W styczniu ogród odpoczywa";
+    assert!(window.query_by_label_contains(text).is_none());
+
+    outside.lose_web_view();
+    window.run_steps(1);
+    window.get_by_label_contains(text);
+    press(&mut window, "Close");
+    open(&mut window, "Zimowy przegląd ogrodu");
+    window.get_by_label_contains(text);
+    assert_eq!(outside.take_calls(), [], "nothing more is asked of it");
+}
+
+#[test]
 fn the_text_of_a_thread_says_who_answered_and_what_answered_itself() {
     let (mut window, _) = setup(TALL_PHONE).without_web_view().open();
     open(&mut window, "Plan sprintu i podział zadań");

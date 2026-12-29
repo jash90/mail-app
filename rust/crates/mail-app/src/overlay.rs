@@ -56,7 +56,8 @@ impl Overlay {
     }
 
     /// If not, the screens show the text of a mail themselves.
-    pub fn shows_pages(&self) -> bool {
+    pub fn shows_pages(&mut self) -> bool {
+        let _ = self.web_view.take_if(|web_view| web_view.is_lost());
         self.web_view.is_some()
     }
 

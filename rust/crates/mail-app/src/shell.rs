@@ -50,6 +50,11 @@ pub trait WebView {
     /// The links the user followed, asked for in every frame. The navigation
     /// itself is cancelled, and a new link has to request a repaint.
     fn take_links(&mut self) -> Vec<String>;
+
+    /// Whether the engine is gone for good. The thread then shows its text.
+    fn is_lost(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

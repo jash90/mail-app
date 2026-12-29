@@ -44,6 +44,9 @@ env_logger = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { workspace = true, features = ["wayland", "x11"] }
+# The frame of the window where Wayland leaves it to the program, as GNOME does.
+# Part of the default features of eframe, which are off.
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 eframe = { workspace = true, features = ["accesskit", "system_fonts"] }
@@ -62,7 +65,7 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebV
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { workspace = true, features = ["glow", "links"] }
@@ -73,6 +76,9 @@ wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
 
+[build-dependencies]
+embed-resource = "3"
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -82,3 +88,6 @@ objc2-app-kit = "0.3"
 objc2-core-graphics = "0.3"
 objc2-foundation = "0.3"
 objc2-web-kit = "0.3"
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Gdi", "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Memory", "Win32_System_Threading"] }

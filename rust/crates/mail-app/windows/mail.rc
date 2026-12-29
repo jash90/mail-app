@@ -1,0 +1,28 @@
+// What the Windows Explorer and the task manager show of the program.
+// ../build.rs passes the version of the crate.
+
+1 ICON "mail.ico"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Mail"
+            VALUE "FileVersion", VERSION
+            VALUE "InternalName", "mail-app"
+            VALUE "OriginalFilename", "mail-app.exe"
+            VALUE "ProductName", "Mail"
+            VALUE "ProductVersion", VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
