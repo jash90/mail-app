@@ -82,11 +82,15 @@ static MailPage *page;
     // Starts the process of the page, which the first mail would wait for.
     [self load:@""];
 
-    UIScreenEdgePanGestureRecognizer *swipe =
-        [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(swipe:)];
-    swipe.edges = UIRectEdgeLeft;
-    swipe.delegate = self;
-    [mailWindow addGestureRecognizer:swipe];
+    // On the window itself it would take the edges of portrait for its own, and
+    // in landscape the left one would never count.
+    for (UIView *view in @[ mailWindow.rootViewController.view, _view ]) {
+        UIScreenEdgePanGestureRecognizer *swipe =
+            [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(swipe:)];
+        swipe.edges = UIRectEdgeLeft;
+        swipe.delegate = self;
+        [view addGestureRecognizer:swipe];
+    }
 
     [NSNotificationCenter.defaultCenter addObserver:self
                                            selector:@selector(revive)
