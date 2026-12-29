@@ -1,0 +1,13 @@
+# Build output
+target/
+site/
+
+# Downloaded models never go into git
+models/
+*.gguf
+
+# Gradle and native libraries
+android/.gradle/
+android/build/
+android/build-native/
+android/local.properties

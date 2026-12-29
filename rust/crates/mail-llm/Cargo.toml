@@ -1,0 +1,36 @@
+[package]
+name = "mail-llm"
+description = "Runs a small language model on the device with llama.cpp and downloads its file. Native targets only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+# No release on crates.io knows LFM3 or can leave out the C++ `common`
+# library; go back to crates.io once 0.1.162 is out.
+[dependencies]
+encoding_rs = "0.8"
+llama-cpp-2 = { git = "https://github.com/dialai-ca/llama-cpp-rs", rev = "6edb00fcd64aae49e81687e9f1b3e8634a403e38", default-features = false }
+log.workspace = true
+mail-kernel.workspace = true
+# ring ships assembled Windows objects, so no target needs nasm or CMake.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror = "2"
+ureq = { version = "~3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# GameActivity already links the static C++ runtime.
+[target.'cfg(target_os = "android")'.dependencies]
+llama-cpp-2 = { git = "https://github.com/dialai-ca/llama-cpp-rs", rev = "6edb00fcd64aae49e81687e9f1b3e8634a403e38", default-features = false, features = ["android-static-stdcxx"] }

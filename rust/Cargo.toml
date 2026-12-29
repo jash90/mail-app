@@ -1,0 +1,49 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+mail-kernel = { path = "crates/mail-kernel" }
+mail-app-core = { path = "crates/mail-app-core" }
+mail-llm = { path = "crates/mail-llm" }
+mail-app = { path = "crates/mail-app" }
+# Every crate turns on the renderer and the platform parts it needs.
+eframe = { version = "0.37.0", default-features = false }
+egui = { version = "0.37.0", default-features = false }
+egui_kittest = "0.37.0"
+jiff = { version = "1.1", features = ["js", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Debug information of the whole tree costs several gigabytes per target.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+
+# The browser build: quick to link, small enough to load.
+[profile.web]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16

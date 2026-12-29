@@ -1,0 +1,17 @@
+[package]
+name = "mail-kernel"
+description = "The mail domain: Gmail messages, dates, list rows, the HTML page of a thread and the summary prompt. Knows no user interface and does no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ammonia = "4.2.8"
+jiff.workspace = true
+regex-lite = "0.1"
+serde.workspace = true
+serde_json.workspace = true

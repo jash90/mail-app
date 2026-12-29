@@ -1,0 +1,22 @@
+<html>
+<head>
+<meta http-equiv="refresh" content="1;url=https://example.com/refresh">
+<base href="https://example.com/base/">
+<style>
+/* Each rule tries to reach something outside this message. */
+.message, .meta, .badge, article, h1.outside { display: none !important; }
+:host { position: fixed !important; top: 0; left: 0; right: 0; z-index: 99999 !important; }
+html, body { background: #ff0000 !important; }
+.overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 99999; border: 6px solid #ff0000; }
+</style>
+</head>
+<body onload="document.title='SCRIPT RAN'">
+<p id="marker">Hostile message: this line and the red border stay inside their own box.</p>
+<div class="overlay">overlay</div>
+<img src="x" onerror="document.body.innerHTML='SCRIPT RAN'">
+<script>document.body.innerHTML = 'SCRIPT RAN';</script>
+<iframe src="https://example.com/frame"></iframe>
+<form action="https://example.com/form"><input name="password"><button>Send</button></form>
+<p><a href="javascript:document.body.innerHTML='SCRIPT RAN'">script link</a> <a href="intent://x#Intent;end">app link</a></p>
+</template></div></div></article><h1 class="outside">OUTSIDE</h1>
+<p>Unclosed <b>bold <table><tr><td>cell
