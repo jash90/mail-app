@@ -1,7 +1,7 @@
 //! The unfinished file on the disk and the hash of what it holds.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -122,9 +122,27 @@ pub fn mark(target: &Path) -> PathBuf {
     with_ending(target, "sha256")
 }
 
-/// Every file that a download may leave.
-pub fn traces(target: &Path) -> [PathBuf; 3] {
-    [target.to_owned(), mark(target), with_ending(target, "part")]
+/// Deletes every file that a download may leave. The part stays when another
+/// copy of the app is writing it.
+pub fn remove(target: &Path) -> io::Result<()> {
+    delete(target)?;
+    delete(&mark(target))?;
+    let path = with_ending(target, "part");
+    // Holds the lock until the part is gone.
+    let part = File::open(&path);
+    let is_in_use = |it: &File| matches!(it.try_lock(), Err(TryLockError::WouldBlock));
+    if part.as_ref().is_ok_and(is_in_use) {
+        return Ok(());
+    }
+    delete(&path)
+}
+
+/// Not being there is as good as deleted.
+fn delete(path: &Path) -> io::Result<()> {
+    fs::remove_file(path).or_else(|error| match error.kind() {
+        ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    })
 }
 
 fn with_ending(target: &Path, ending: &str) -> PathBuf {

@@ -393,6 +393,35 @@ fn a_model_that_cannot_fit_is_refused_before_the_download() {
     assert!(server.requests().is_empty());
 }
 
+/// Somebody who frees what the message says must not hear a larger number then.
+#[test]
+fn a_disk_that_fills_up_needs_what_the_next_attempt_asks_for() {
+    let folder = Folder::new();
+    let model = ModelFile {
+        bytes: u64::MAX / 4,
+        ..model("http://127.0.0.1:1/", b"abc")
+    };
+    folder.put("model.gguf.part", &[7; 1_000]);
+    let cancel = AtomicBool::new(false);
+    let part = Part::open(&folder.0.join("model.gguf"), &model, &cancel).unwrap();
+    let job = Job {
+        part,
+        model: &model,
+        cancel: &cancel,
+        on_progress: &mut |_, _| {},
+        reported: (Instant::now(), 0),
+    };
+    let needed = |error| match error {
+        LlmError::NoSpace { needed } => needed,
+        other => panic!("{other:?}"),
+    };
+    let in_the_middle = needed(job.file(ErrorKind::StorageFull.into()));
+    drop(job);
+    let before_the_start = needed(run(&folder, &model).unwrap_err());
+    assert_eq!(in_the_middle, before_the_start);
+    assert_eq!(in_the_middle, model.bytes - 1_000 + SPARE_BYTES);
+}
+
 #[test]
 fn two_downloads_of_one_model_do_not_mix() {
     let content = content();
@@ -411,6 +440,28 @@ fn two_downloads_of_one_model_do_not_mix() {
         cancel.store(true, Ordering::Relaxed);
         assert!(first.join().unwrap().is_err());
     });
+}
+
+/// The app may run twice, for example on a desktop.
+#[test]
+fn removing_spares_what_another_app_is_downloading() {
+    let content = content();
+    let server = Server::start(content, &[Answer::Good]);
+    let (folder, model) = (Folder::new(), model(server.url, content));
+    let mut removals = 0;
+    let result = download_with(
+        &HURRY,
+        &model,
+        &folder.0,
+        &AtomicBool::new(false),
+        &mut |_, _| {
+            remove(&folder.0, &model).unwrap();
+            removals += 1;
+        },
+    );
+    assert!(removals > 0);
+    result.unwrap();
+    assert_installed(&folder, &model, content);
 }
 
 #[test]

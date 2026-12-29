@@ -61,13 +61,7 @@ pub fn is_installed(dir: &Path, model: &ModelFile) -> bool {
 /// Deletes the model and what an unfinished download left of it. Drop an
 /// [`crate::Engine`] that uses the file first: Windows deletes no open files.
 pub fn remove(dir: &Path, model: &ModelFile) -> Result<(), LlmError> {
-    for path in part::traces(&model_path(dir, model)) {
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(LlmError::File(error)),
-            _ => {}
-        }
-    }
-    Ok(())
+    part::remove(&model_path(dir, model)).map_err(LlmError::File)
 }
 
 /// Downloads `model` into `dir` and returns its path. `on_progress` gets the
@@ -236,15 +230,20 @@ impl Job<'_> {
     fn file(&self, error: io::Error) -> LlmError {
         match error.kind() {
             ErrorKind::StorageFull | ErrorKind::QuotaExceeded => LlmError::NoSpace {
-                needed: self.model.bytes - self.part.length(),
+                needed: space_for(self.model.bytes - self.part.length()),
             },
             _ => LlmError::File(error),
         }
     }
 }
 
+/// What has to be free before so many bytes are downloaded.
+fn space_for(missing: u64) -> u64 {
+    missing + SPARE_BYTES
+}
+
 fn require_space(dir: &Path, missing: u64) -> Result<(), LlmError> {
-    let needed = missing + SPARE_BYTES;
+    let needed = space_for(missing);
     match space::free_bytes(dir) {
         Some(free) if missing > 0 && free < needed => Err(LlmError::NoSpace { needed }),
         _ => Ok(()),
