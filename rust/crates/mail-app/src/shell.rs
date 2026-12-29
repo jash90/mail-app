@@ -27,6 +27,10 @@ pub trait WebView {
     /// Shows the page there. `None` hides it and gives the keyboard to egui.
     fn place(&mut self, area: Option<WebArea>);
 
+    /// Gives the keyboard to the page that is shown, so that it can be read
+    /// without a pointer. `place(None)` gives it back. Phones have none to give.
+    fn focus(&mut self) {}
+
     /// The links the user followed, asked for in every frame. The navigation
     /// itself is cancelled, and a new link has to request a repaint.
     fn take_links(&mut self) -> Vec<String>;

@@ -42,10 +42,7 @@ fn color_of(window: &Window, text: &str) -> Color32 {
 fn without_a_model_the_tab_offers_one() {
     let (window, _) = model_tab(false);
     window.get_by_label(HINT);
-    assert_eq!(
-        card_name(&window),
-        "Qwen 3.5 2B (Alibaba), 1.3 GB, Pobierz"
-    );
+    assert_eq!(card_name(&window), "Qwen 3.5 2B (Alibaba), 1.3 GB, Pobierz");
     assert_eq!(card(&window).accesskit_node().role(), Role::Button);
     let zinc_500 = Color32::from_rgb(0x71, 0x71, 0x7b);
     assert_eq!(color_of(&window, "Pobierz"), zinc_500);
