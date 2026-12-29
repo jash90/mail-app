@@ -4,8 +4,10 @@
 const PREFIX = "mail ";
 const CACHE = PREFIX + "BUILD_ID";
 const PAGE = new URL("./", self.registration.scope).href;
-const FILES = ["app.js", "mail.js", "mail_bg.wasm"]
-  .map((name) => new URL(`BUILD_ID/${name}`, PAGE).href);
+const FOLDER = new URL("BUILD_ID/", PAGE).href;
+// model.js adds the files of wllama when the user wants a model.
+const FILES = ["app.js", "mail.js", "mail_bg.wasm", "model.js", "model-store.js", "sha256.js"]
+  .map((name) => FOLDER + name);
 
 self.addEventListener("install", (event) => {
   const requests = [PAGE, ...FILES].map((url) => new Request(url, { cache: "no-cache" }));
@@ -19,13 +21,16 @@ self.addEventListener("activate", (event) => {
       .filter((name) => name.startsWith(PREFIX) && name !== CACHE)
       .map((name) => caches.delete(name)),
   )));
+  // The tab of the very first visit counts too: its model has to go on without
+  // a network.
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.mode === "navigate") {
     event.respondWith(newestPage(request));
-  } else if (FILES.includes(request.url)) {
+  } else if (request.url.startsWith(FOLDER)) {
     event.respondWith(kept(request.url).then((file) => file ?? fetch(request)));
   }
 });

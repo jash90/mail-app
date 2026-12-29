@@ -27,7 +27,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         # Threads in the browser need both. The stricter "require-corp" would
-        # block the pictures that a mail loads from the web.
+        # block the pictures that a mail loads from the web. The first one also
+        # cuts off the popup of a sign-in: where one is needed, Chrome gives the
+        # same with "Document-Isolation-Policy: isolate-and-credentialless" alone.
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
         self.send_header("Cache-Control", "no-cache")

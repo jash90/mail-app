@@ -1,19 +1,36 @@
-// What smoke.mjs needs to drive the app: the server, Chrome, and eyes for what
-// egui paints and for what stands in the frame of a mail.
+// What smoke.mjs and model-smoke.mjs need to drive the app: the server, Chrome,
+// and eyes for what egui paints and for what stands in the frame of a mail.
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // Where build.sh puts the app.
 export const builtSite = path.resolve(root, process.env.CARGO_TARGET_DIR ?? "target/web", "site");
-const { chromium } = createRequire(path.join(root, "target/web-tests/"))("playwright-core");
 
-export async function serve(site) {
-  const server = spawn("python3", [path.join(root, "web/serve.py"), "--port", "0", site], {
+let failures = 0;
+export function check(what, isRight, seen) {
+  console.log(isRight ? "ok     " : "FAILED ", what);
+  if (isRight) return;
+  failures += 1;
+  if (seen !== undefined) console.log("        seen:", JSON.stringify(seen));
+}
+
+export function finish(error) {
+  if (error) {
+    failures += 1;
+    console.error("FAILED ", error);
+  }
+  console.log(failures === 0 ? "all is well" : `${failures} failed`);
+  // Takes the browsers along. By itself Chrome needs half a minute to close.
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+export async function serve(site, port = 0) {
+  const server = spawn("python3", [path.join(root, "web/serve.py"), "--port", String(port), site], {
     stdio: ["ignore", "pipe", "inherit"],
   });
   process.on("exit", () => server.kill("SIGKILL"));
@@ -33,6 +50,13 @@ export const launch = (scale, headless) => chromium.launch({
   channel: "chrome",
   headless,
   args: [`--force-device-scale-factor=${scale}`],
+});
+
+// One that keeps what the app stores in a folder, like the browser of a user.
+export const launchWith = (profile, args = []) => chromium.launchPersistentContext(profile, {
+  channel: "chrome",
+  headless: true,
+  args,
 });
 
 export const pause = (ms) => new Promise((next) => setTimeout(next, ms));

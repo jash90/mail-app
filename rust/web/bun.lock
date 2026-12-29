@@ -1,0 +1,23 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "mail-web",
+      "dependencies": {
+        "@wllama/wllama": "4.1.0",
+        "@wllama/wllama-compat": "4.1.0",
+      },
+      "devDependencies": {
+        "playwright-core": "1.65.1",
+      },
+    },
+  },
+  "packages": {
+    "@wllama/wllama": ["@wllama/wllama@4.1.0", "", {}, "sha512-xth8DsL5/pxqZXf48TiY7Y+kRz/mmpxe8DMwuxeid8Mbzj5NoymuLVk4NpAlHxg2R8eD3bcFJv/IIVqGlF8HxQ=="],
+
+    "@wllama/wllama-compat": ["@wllama/wllama-compat@4.1.0", "", {}, "sha512-GeFY0QcMf96UJowP1vXGGT5Les1ImEKfZLTvu8lqB5BXjckXxW1F4DmuG4iV7tERR+UZ257cHqCjnt13wvGIAw=="],
+
+    "playwright-core": ["playwright-core@1.65.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw=="],
+  }
+}

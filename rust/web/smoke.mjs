@@ -1,7 +1,6 @@
 // Uses the built app in the installed Google Chrome the way a person would, and
 // looks at what comes out:
 //   web/build.sh
-//   npm install --prefix target/web-tests playwright-core
 //   node web/smoke.mjs [--shots folder] [--site folder] [--headed]
 // Serves the site itself and needs no network.
 
@@ -10,8 +9,8 @@ import http from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
-  builtSite, film, firstFrame, inMail, inTwin, launch, layer, mailIsGone, mailIsThere, pause,
-  pictureReader, serve, twoFrames, until,
+  builtSite, check, film, finish, firstFrame, inMail, inTwin, launch, layer, mailIsGone,
+  mailIsThere, pause, pictureReader, serve, twoFrames, until,
 } from "./smoke-tools.mjs";
 
 const { values: options } = parseArgs({
@@ -34,13 +33,6 @@ const PHONE = {
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
 };
 
-let failures = 0;
-function check(what, isRight, seen) {
-  console.log(isRight ? "ok     " : "FAILED ", what);
-  if (isRight) return;
-  failures += 1;
-  if (seen !== undefined) console.log("        seen:", JSON.stringify(seen));
-}
 const same = (a, b) => String(a) === String(b);
 
 async function openApp(browser, screen, prepare) {
@@ -487,10 +479,7 @@ try {
   await aPhone(phone);
   await badStarts(desktop);
   await withoutNetwork(app);
+  finish();
 } catch (error) {
-  failures += 1;
-  console.error("FAILED ", error);
+  finish(error);
 }
-console.log(failures === 0 ? "all is well" : `${failures} failed`);
-// Takes the browsers along. By itself Chrome needs half a minute to close.
-process.exit(failures === 0 ? 0 : 1);
