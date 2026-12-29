@@ -174,22 +174,26 @@ fn releasing_frees_the_memory_and_deleting_the_disk() {
     events_until(&mut *worker, 1);
     let loaded = resident_megabytes();
 
-    // A check behind it tells when it is done.
-    let mut run_and_wait = |effect| {
-        worker.run(effect);
-        worker.run(Effect::CheckModel);
+    // Nobody has checked the copied file, so it does not count as installed.
+    let wait_for_check = |worker: &mut dyn ModelWorker| {
         let start = Instant::now();
-        while worker.take_events().is_empty() {
+        let mut events = Vec::new();
+        while events.is_empty() {
             assert!(start.elapsed() < PATIENCE);
             sleep(Duration::from_millis(5));
+            events = worker.take_events();
         }
+        assert_eq!(events, [Event::ModelChecked { installed: false }]);
     };
-    run_and_wait(Effect::ReleaseModel);
+    worker.run(Effect::ReleaseModel);
+    worker.run(Effect::CheckModel);
+    wait_for_check(&mut *worker);
     let released = resident_megabytes();
     println!("{loaded} MB in memory with the model, {released} MB without it");
     assert!(loaded - released > (model().bytes / 2_000_000) as i64);
 
-    run_and_wait(Effect::DeleteModel);
+    worker.run(Effect::DeleteModel);
+    wait_for_check(&mut *worker);
     let left = fs::read_dir(folder.dir.join("models")).unwrap();
     assert_eq!(left.count(), 0);
     worker.run(invoice(2));
@@ -197,8 +201,35 @@ fn releasing_frees_the_memory_and_deleting_the_disk() {
     println!("{events:?}");
     assert!(matches!(
         &events[..],
-        [Event::SummaryFinished { result: Err(_), .. }]
+        [
+            Event::ModelChecked { installed: false },
+            Event::SummaryFinished { result: Err(_), .. }
+        ]
     ));
+}
+
+/// On a phone in the background nobody releases it.
+#[test]
+#[ignore = "needs MAIL_LLM_MODEL"]
+fn a_model_without_work_leaves_the_memory_and_comes_back_for_the_next_job() {
+    let folder = Folder::new();
+    let mut worker = start(&folder.dir);
+    worker.run(invoice(1));
+    events_until(&mut *worker, 1);
+
+    let start = Instant::now();
+    let loaded = resident_megabytes();
+    while loaded - resident_megabytes() < (model().bytes / 2_000_000) as i64 {
+        assert!(start.elapsed() < PATIENCE);
+        sleep(Duration::from_millis(100));
+    }
+    let freed = resident_megabytes();
+    println!(
+        "{loaded} MB, {freed} MB after {:.1?} without work",
+        start.elapsed()
+    );
+    worker.run(invoice(2));
+    assert!(summary_in(&events_until(&mut *worker, 2)).contains("FT/0118"));
 }
 
 /// With the pages of the file that are mapped.
@@ -207,6 +238,29 @@ fn resident_megabytes() -> i64 {
     ps.args(["-o", "rss=", "-p", &std::process::id().to_string()]);
     let kilobytes = String::from_utf8(ps.output().unwrap().stdout).unwrap();
     kilobytes.trim().parse::<i64>().unwrap() / 1000
+}
+
+/// The most that this program has taken so far. The pages of the model file
+/// count only as resident: the system can take them back at any time.
+fn peak_memory() -> String {
+    // SAFETY: zero is a valid value of every field, and the calls fill them in.
+    unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        libc::getrusage(libc::RUSAGE_SELF, &raw mut usage);
+        #[cfg(target_os = "macos")]
+        {
+            let mut info: libc::rusage_info_v4 = std::mem::zeroed();
+            let flavor = libc::RUSAGE_INFO_V4;
+            libc::proc_pid_rusage(libc::getpid(), flavor, (&raw mut info).cast());
+            format!(
+                "at most {} MB resident, {} MB of them its own",
+                usage.ru_maxrss / 1_000_000,
+                info.ri_lifetime_max_phys_footprint / 1_000_000
+            )
+        }
+        #[cfg(not(target_os = "macos"))]
+        format!("at most {} MB resident", usage.ru_maxrss / 1000)
+    }
 }
 
 /// Tells the test that it is the program that quits, and when: "write 20" is
@@ -337,14 +391,22 @@ fn the_unread_mail_of_the_demo_is_summarized() {
     effects.extend(app.handle(Intent::SelectTab(Tab::Summary), &clock));
     let mut banners = Vec::new();
     let mut last = None;
+    let mut times = Vec::new();
+    let mut begun = start;
     while app.summaries().phase() != Phase::Done {
         assert!(start.elapsed() < PATIENCE, "{:?}", app.summaries().phase());
         for effect in effects.drain(..) {
+            if matches!(effect, Effect::Summarize { .. }) {
+                begun = Instant::now();
+            }
             last = Some(effect.clone());
             worker.run(effect);
         }
         sleep(Duration::from_millis(8));
         for event in worker.take_events() {
+            if matches!(event, Event::SummaryFinished { .. }) {
+                times.push(begun.elapsed());
+            }
             effects.extend(app.receive(event, &clock));
         }
         // The copied file was never checked, so the card offers the download.
@@ -361,9 +423,14 @@ fn the_unread_mail_of_the_demo_is_summarized() {
     assert_eq!(effects, [Effect::ReleaseModel]);
 
     let items = app.summaries().items();
-    for item in items {
-        println!("{} | {}\n{:?}\n", item.sender, item.subject, item.state);
+    for (item, time) in items.iter().zip(&times) {
+        let SummaryItem {
+            sender, subject, ..
+        } = item;
+        println!("{sender} | {subject} | {time:.1?}\n{:?}\n", item.state);
     }
+    println!("{}", peak_memory());
+    assert_eq!(times.len(), items.len());
     assert_eq!(items.len(), 9);
     assert!(items.iter().all(|it| it.state != SummaryState::Loading));
     // LFM3 thinks now and then until its tokens run out, and that is an error.
