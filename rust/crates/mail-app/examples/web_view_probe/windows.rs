@@ -367,7 +367,7 @@ impl Stage {
 
 /// Something in the window of egui that can have the keyboard.
 fn control() -> Id {
-    Id::new("a control")
+    Id::unique("a control")
 }
 
 fn key(key: &VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
