@@ -5,6 +5,7 @@
 /// a mail may restyle it, and a fixed position would empty the box around it.
 pub const PAGE: &str = "\
 :root{color-scheme:dark}\
+html{-webkit-text-size-adjust:100%}\
 html,body{margin:0;padding:0;background:#000}\
 body{font-family:-apple-system,system-ui,sans-serif;padding:12px 0 24px}\
 .message{padding:16px;margin-bottom:20px}\

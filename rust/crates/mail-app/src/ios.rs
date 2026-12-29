@@ -2,6 +2,8 @@
 //! All of it but the log runs on the main thread, where winit runs eframe. The
 //! program links only with that file, so it is built by `ios/build-sim.sh`.
 
+mod emoji;
+
 use crate::{MailWindow, Shell, WebArea, WebView, signals};
 use eframe::egui_wgpu::WgpuSetup;
 use std::ffi::{CStr, OsStr, c_char};
@@ -36,6 +38,7 @@ pub fn run() {
         Box::new(|cc| {
             let _ = CONTEXT.set(cc.egui_ctx.clone());
             cc.egui_ctx.add_plugin(Insets);
+            cc.egui_ctx.add_glyph_rasterizer(emoji::rasterizer());
             let shell = Shell {
                 data_dir: data_dir(),
                 web_view: Some(Box::new(Page::open())),

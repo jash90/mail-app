@@ -2,6 +2,7 @@
 // view with the body of a mail over it. The Rust side, with the same functions,
 // is crates/mail-app/src/ios.rs. Everything here runs on the main thread.
 
+#import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
@@ -75,8 +76,8 @@ static MailPage *page;
     _view.scrollView.backgroundColor = UIColor.blackColor;
     _view.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _view.hidden = YES;
-    // Beside the view of winit, not in it: there AccessKit, once it is turned
-    // on for iOS, would hide the mail from screen readers.
+    // Beside the view of winit, not in it: there AccessKit would hide the mail
+    // from screen readers.
     [mailWindow addSubview:_view];
     // Starts the process of the page, which the first mail would wait for.
     [self load:@""];
@@ -249,6 +250,39 @@ void mail_insets(float sides[4]) {
     sides[1] = insets.left;
     sides[2] = MAX(insets.bottom, keyboard.size.height);
     sides[3] = insets.right;
+}
+
+// Paints one emoji into a square of RGBA and returns how far the next sign is,
+// in pixels, or 0 when the system has no picture for it. `left` and `base` tell
+// where in the square, from its top left corner, the sign has its origin.
+double mail_emoji(const char *text, size_t length, double size, double left, double base,
+                  uint8_t *pixels, size_t side) {
+    // In points, because the system draws the pictures of small text larger.
+    CGFloat scale = mailWindow.screen.scale;
+    UIFont *font = [UIFont fontWithName:@"AppleColorEmoji" size:size / scale];
+    NSString *emoji = string(text, length);
+    if (!font || !emoji) return 0;
+    NSAttributedString *sign = [[NSAttributedString alloc] initWithString:emoji
+                                                               attributes:@{NSFontAttributeName : font}];
+    CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)sign);
+    // A sign that the font lacks comes from another one, and several signs that
+    // it cannot join come apart.
+    CTRunRef run = (__bridge CTRunRef)((__bridge NSArray *)CTLineGetGlyphRuns(line)).firstObject;
+    UIFont *used = ((__bridge NSDictionary *)CTRunGetAttributes(run))[NSFontAttributeName];
+    double advance = 0;
+    if (CTLineGetGlyphCount(line) == 1 && [used.fontName isEqualToString:font.fontName]) {
+        CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef square = CGBitmapContextCreate(pixels, side, side, 8, side * 4, colors,
+                                                    (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextScaleCTM(square, scale, scale);
+        CGContextSetTextPosition(square, left / scale, (side - base) / scale);
+        CTLineDraw(line, square);
+        CGContextRelease(square);
+        CGColorSpaceRelease(colors);
+        advance = CTLineGetTypographicBounds(line, NULL, NULL, NULL) * scale;
+    }
+    CFRelease(line);
+    return advance;
 }
 
 const char *mail_data_dir(void) {

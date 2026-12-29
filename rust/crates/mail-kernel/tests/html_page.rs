@@ -111,6 +111,12 @@ fn the_page_asks_for_dark_controls() {
     assert!(page("<p>Hej</p>").contains(":root{color-scheme:dark}"));
 }
 
+/// An iPhone enlarges the text of a page when it lies on its side.
+#[test]
+fn text_keeps_its_size_when_a_phone_is_turned() {
+    assert!(page("<p>Hej</p>").contains("html{-webkit-text-size-adjust:100%}"));
+}
+
 /// `:host { position: fixed !important }` in a mail beats every rule of the
 /// page and would leave its box empty. An element without a box of its own
 /// has no position. Seen in WebKit with `golden/extra/hostile.html`.

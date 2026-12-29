@@ -2,9 +2,8 @@
 # Builds Mail.app for the iOS simulator, on an Apple silicon Mac with Xcode:
 #   ios/build-sim.sh [cargo options] [device id]
 # Prints the path of the app. With the id of a booted device it also installs
-# and starts it there. Useful options: --release, without which a model is far
-# too slow, and --features=eframe/accesskit, which names the controls of egui
-# to tools that drive the simulator.
+# and starts it there. Useful options: --release, and --features=samples, which
+# puts a mail of plain text and a hostile one on top of the list.
 #
 # A device without a window on the screen:
 #   id=$(xcrun simctl create "Mail iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-17)
@@ -42,7 +41,7 @@ scene=$out/Scene-$(cksum <ios/Scene.m | cut -d' ' -f1).o
 xcrun --sdk iphonesimulator clang -target "arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET-simulator" \
     -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -c ios/Scene.m -o "$scene"
 cargo rustc --locked -p mail-app --bin mail-app --target "$target" ${options[@]+"${options[@]}"} \
-    -- -C "link-arg=$scene" -l framework=WebKit
+    -- -C "link-arg=$scene" -l framework=CoreText -l framework=WebKit
 
 app=$out/Mail.app
 rm -rf "$app"
