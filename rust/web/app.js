@@ -1,5 +1,6 @@
 // Runs the window on the canvas and lays the frame with a mail over it.
 import init, { back, start } from "./mail.js";
+import { graphicsLost } from "./model.js";
 
 const canvas = document.querySelector("canvas");
 let frame = document.querySelector("iframe");
@@ -29,6 +30,9 @@ const host = {
     // Not `display`, which may forget how far the mail was scrolled.
     frame.style.visibility = "hidden";
   },
+  focusMail() {
+    frame.focus({ preventScroll: true });
+  },
   setCanGoBack(can) {
     canGoBack = can;
     followHistory();
@@ -38,6 +42,12 @@ const host = {
 // A frame that goes away would keep the keys to itself.
 function returnKeyboard() {
   if (document.activeElement === frame) canvas.focus({ preventScroll: true });
+}
+
+// Tab leads out of a mail to one of these. Without them it would go on to the
+// buttons of the browser, and Shift+Tab to a place where egui does not hear it.
+for (const edge of document.querySelectorAll("span")) {
+  edge.addEventListener("focus", () => canvas.focus({ preventScroll: true }));
 }
 
 // A drag that starts in egui ends in egui: over the mail the frame would take
@@ -53,7 +63,10 @@ for (const type of ["pointermove", "pointerup", "pointercancel"]) {
 
 // eframe has no way to paint again after the browser took the graphics away,
 // as it does when its GPU process dies or when a phone needs the memory.
-canvas.addEventListener("webglcontextlost", () => location.reload());
+canvas.addEventListener("webglcontextlost", () => {
+  graphicsLost();
+  location.reload();
+});
 
 // The browser's Back closes an open mail before it leaves the app. For that an
 // open mail has an entry of its own in the history.

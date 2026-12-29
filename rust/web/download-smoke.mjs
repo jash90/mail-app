@@ -7,7 +7,7 @@ import path from "node:path";
 import {
   bridgeOf, download, isInstalled, remove, same, serveModel, stored,
 } from "./model-tools.mjs";
-import { check, firstFrame, serve } from "./smoke-tools.mjs";
+import { check, firstFrame, serve, until } from "./smoke-tools.mjs";
 
 let builtOne;
 let temporary;
@@ -15,6 +15,7 @@ let temporary;
 export async function checkDownloads(browser, site, folder) {
   [builtOne, temporary] = [site, folder];
   await theDownload(browser);
+  await severalTabs(browser);
   await aSlowDevice(browser);
   await noNetworkAndNoSpace(browser);
   await tooOld(browser);
@@ -66,14 +67,14 @@ async function openStore(browser, ...changes) {
   }
   fs.writeFileSync(store, code);
 
-  const { address } = await serve(site);
+  const { address, hang } = await serve(site);
   const context = await browser.newContext();
   const page = await context.newPage();
   const requests = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.goto(address);
   await firstFrame(page);
-  return { address, context, page, requests, bridge: await bridgeOf(page) };
+  return { address, hang, context, page, requests, bridge: await bridgeOf(page) };
 }
 
 async function theDownload(browser) {
@@ -199,6 +200,8 @@ async function interruptions({ page, server, file, bridge }) {
   }, `${file.name}.sha256`);
   check("a file without a mark does not count", !(await isInstalled(bridge, file)));
   await expect("it is checked and not downloaded", [], []);
+  await leave(`${file.name}.sha256`, "");
+  await expect("nor is one whose mark was not finished", [], []);
   await leave(`${file.name}.sha256`, "0".repeat(64));
   check("nor does one with the mark of another version", !(await isInstalled(bridge, file)));
   await leave(`${file.name}.sha256`, file.sha256);
@@ -213,6 +216,80 @@ async function interruptions({ page, server, file, bridge }) {
     && both.some(({ error }) => error === "Ten model jest już pobierany."), both);
   await clean();
   server.takeAsked();
+}
+
+// What one tab does to a model that another one downloads or uses.
+async function severalTabs(browser) {
+  const content = randomBytes(5_000_321);
+  const server = await serveModel(content);
+  const file = {
+    name: "small.gguf", url: server.url, bytes: content.length, sha256: sha256(content),
+  };
+  const { address, context, page, bridge, hang } = await openStore(browser);
+  const openTab = async () => {
+    const page = await context.newPage();
+    await page.goto(address);
+    await firstFrame(page);
+    return { page, bridge: await bridgeOf(page) };
+  };
+  // The rest of a download whose page went away in the middle.
+  const isResumed = async ({ isThere, progress: [start] }) => isThere === true
+    && start > 100_000 && same(server.takeAsked().at(-1), `bytes=${start}-`);
+
+  const closed = await openTab();
+  server.faults.push({ pace: 50_000 });
+  const lost = download(closed.bridge, file).catch(() => {});
+  await until("a part of the file", async () => (await stored(page))[file.name] > 500_000);
+  await closed.page.close();
+  await lost;
+  const next = await download(bridge, file);
+  check("when its tab is closed, another one goes on with the download", await isResumed(next), next);
+
+  const other = await openTab();
+  await remove(other.bridge, file);
+  server.faults.push({ pace: 50_000 });
+  const cut = download(other.bridge, file).catch(() => {});
+  await until("a part of the file", async () => (await stored(page))[file.name] > 500_000);
+  await other.page.reload();
+  await cut;
+  other.bridge = await bridgeOf(other.page);
+  const again = await download(other.bridge, file);
+  check("so does the same one at once after a reload", await isResumed(again), again);
+
+  // Reads it the way wllama does while it loads a model.
+  await page.evaluate((name) => new Promise((isOpen) => {
+    const read = async ({ data }) => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("cache");
+      const file = await folder.getFileHandle(data);
+      self.kept = await file.createSyncAccessHandle({ mode: "read-only" });
+      postMessage("open");
+    };
+    window.reader = new Worker(URL.createObjectURL(new Blob([`onmessage = ${read}`])));
+    window.reader.onmessage = isOpen;
+    window.reader.postMessage(name);
+  }), file.name);
+  const refused = await remove(other.bridge, file).then(() => "", ({ message }) => message);
+  check("a model that another tab reads cannot be deleted, not even half of it",
+    refused.includes("Błąd pliku modelu") && await isInstalled(bridge, file), refused);
+  await page.evaluate(() => window.reader.terminate());
+  await until("the file to be free", () => remove(other.bridge, file).then(() => true));
+  check("afterwards it can", same(await stored(page), {}), await stored(page));
+
+  // wllama comes from the server of the app, which nobody has asked for it so far.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const { url } of await cache.keys()) if (url.includes("wllama")) await cache.delete(url);
+    }
+  });
+  const fresh = await openTab();
+  hang();
+  const held = await download(fresh.bridge, file, file.bytes);
+  check("a cancel is heard while the engine is still on its way",
+    held.isThere === true && held.msToStop < 1000 && await isInstalled(bridge, file), held);
+  await context.close();
+  server.close();
 }
 
 // It thinks before it starts, and as it is slower than its line, it always has

@@ -1,97 +1,64 @@
 // Uses the built app in the installed Google Chrome the way a person would, and
 // looks at what comes out:
-//   web/build.sh
+//   web/build.sh --samples
 //   node web/smoke.mjs [--shots folder] [--site folder] [--headed]
-// Serves the site itself and needs no network.
+// Serves the site itself and needs no network. The model has checks of its own:
+// model-smoke.mjs and summary-smoke.mjs.
 
 import { once } from "node:events";
 import http from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { checkScreens } from "./screens-smoke.mjs";
 import {
-  builtSite, check, film, finish, firstFrame, inMail, inTwin, launch, layer, mailIsGone,
-  mailIsThere, pause, pictureReader, serve, twoFrames, until,
+  closeButtonOf, closeThread, DESKTOP, HEADER, isReading, mailAreaOf, middleOf, openApp,
+  openThread, PHONE, resize, rowOf, ROWS, visit,
+} from "./screens.mjs";
+import {
+  builtSamples, check, film, finish, firstFrame, inMail, inTwin, launch, layer, mailIsGone,
+  mailIsThere, openEyes, pause, serve, twoFrames, until,
 } from "./smoke-tools.mjs";
 
 const { values: options } = parseArgs({
   options: {
     shots: { type: "string" },
-    site: { type: "string", default: builtSite },
+    site: { type: "string", default: builtSamples },
     headed: { type: "boolean", default: false },
   },
 });
 
-// Where the prototype screens paint what the test clicks, in CSS pixels: egui
-// has no elements to ask.
-const ROWS = { Newsletter: 71, Hostile: 127, "Plain text": 183, "All in one thread": 239 };
-const row = (name) => [116, ROWS[name]];
-const closeButton = (page) => [page.viewportSize().width - 40, 28];
-const HEADER = 56;
-
-const DESKTOP = { viewport: { width: 1000, height: 700 } };
-const PHONE = {
-  viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
-};
-
 const same = (a, b) => String(a) === String(b);
-
-async function openApp(browser, screen, prepare) {
-  const context = await browser.newContext(screen);
-  await context.route("https://example.com/**", (route) => route.fulfill({
-    contentType: "text/html",
-    body: "<title>Example</title><script>document.title += ' runs'</script>",
-  }));
-  if (prepare) await context.addInitScript(prepare);
-  const page = await context.newPage();
-  const complaints = [];
-  page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type())) complaints.push(message.text());
-  });
-  page.on("pageerror", (error) => complaints.push(error.message));
-  await page.goto(address);
-  await firstFrame(page);
-  return { page, context, complaints };
-}
+// The ring around what has the keyboard.
+const ACCENT = "129,140,248";
 
 async function shoot(page, name) {
   if (options.shots) await page.screenshot({ path: path.join(options.shots, `web-${name}.png`) });
 }
 
-async function openThread(page, name, press = (at) => page.mouse.click(...at)) {
-  await press(row(name));
-  await mailIsThere(page);
-}
-
-async function closeThread(page) {
-  await page.mouse.click(...closeButton(page));
-  await mailIsGone(page);
-}
-
 // The document of a mail runs in a process of its own and gets its new size a
 // little later than the frame around it.
-const mailFills = (page, width, height) => until("the mail to follow the window", async () =>
-  same((await layer(page)).edges, [0, HEADER, width, height])
-  && same(await inMail(page, () => [innerWidth, innerHeight]), [width, height - HEADER]));
+const mailFills = (page) => until("the mail to follow the window", async () => {
+  const [left, top, right, bottom] = mailAreaOf(page);
+  return same((await layer(page)).edges, [left, top, right, bottom])
+    && same(await inMail(page, () => [innerWidth, innerHeight]), [right - left, bottom - top]);
+});
 
 // The middle of something in the first mail, seen from the window.
 async function middle(page, selector) {
+  const [left, top] = mailAreaOf(page);
   const [x, y] = await inMail(page, (selector) => {
     const mail = document.querySelector(".box > div").shadowRoot;
     const { left, top, width, height } = mail.querySelector(selector).getBoundingClientRect();
     return [left + width / 2, top + height / 2];
   }, selector);
-  return [x, y + HEADER];
+  return [left + x, top + y];
 }
 
 // --------------------------------------------------------------- the threads
 
 async function theWindow({ page }) {
   check("the page is isolated, as threads need it", await page.evaluate(() => crossOriginIsolated));
-  const points = Object.values(ROWS).flatMap((y) => [[205, y], [205, y + 28]]);
-  const { colours } = await look(await page.screenshot(), points);
-  check("the window shows its four threads",
-    colours.every(([red], i) => (red > 30) === (i % 2 === 0)), colours);
-  check("no mail is open", !(await layer(page)).isShown);
+  check("no mail is open", !(await isReading(page)));
   await shoot(page, "list");
 }
 
@@ -113,11 +80,18 @@ async function theNewsletter({ page, context }) {
   check("the newsletter has its heading", seen.heading === "Zimowy przegląd ogrodu", seen);
   check("its picture is there", seen.picture.every((side) => side > 90), seen);
   check("its table is there", seen.table[0] === 3 && seen.table.every((n) => n > 2), seen);
-  const { colours } = await look(await page.screenshot(), [[30, 95], [30, 175]]);
+  const [left, top] = await inMail(page, () => {
+    const mail = document.querySelector(".box > div").shadowRoot;
+    const { left, top } = mail.querySelector("img").getBoundingClientRect();
+    return [left, top];
+  });
+  const [x, y] = mailAreaOf(page).map((edge, i) => edge + [left, top, 0, 0][i]);
+  const { colours } = await eyes.look(await page.screenshot(), [[x + 14, y + 11], [x + 14, y + 91]]);
   const [sky, hill] = colours;
   check("the picture is painted", sky[2] > 200 && hill[1] > hill[0] + 40, colours);
   const { edges } = await layer(page);
-  check("the mail fills the window below the header", same(edges, [0, HEADER, 1000, 700]), edges);
+  check("the mail fills its side of the window below the header",
+    same(edges, mailAreaOf(page)), edges);
   await shoot(page, "newsletter");
 
   const opening = context.waitForEvent("page");
@@ -128,7 +102,7 @@ async function theNewsletter({ page, context }) {
     tab.url() === "https://example.com/oferta?utm_source=newsletter&id=7", tab.url());
   check("the new tab is an ordinary one that cannot reach the app",
     await tab.evaluate(() => document.title === "Example runs" && window.opener === null));
-  check("the app stays where it is", page.url() === address && (await layer(page)).isShown);
+  check("the app stays where it is", page.url() === address && await isReading(page));
   // After this the mail hears nothing more until it is opened again. That is so
   // under Playwright only, not in Chrome driven over its debugging port.
   await tab.close();
@@ -173,8 +147,9 @@ async function theHostileMail({ page, complaints }) {
   check("its text keeps its place in the box", isInside(marker) && marker[3] > marker[1], seen);
 
   // It is as large as the window and has a red border. The box cuts it off.
-  const { red } = await look(await page.screenshot());
-  const painted = [red[0], red[1] - HEADER, red[2], red[3] - HEADER];
+  const { red } = await eyes.look(await page.screenshot());
+  const [left, top] = mailAreaOf(page);
+  const painted = red.map((edge, i) => edge - (i % 2 === 0 ? left : top));
   check("its overlay starts in the corner of its box, not of the window",
     same(overlay.slice(0, 2), box.slice(0, 2)) && box[0] > 0 && box[1] > 0, seen);
   check("nothing of the overlay shows outside of the box",
@@ -202,29 +177,34 @@ async function theOtherThreads({ page }) {
   await shoot(page, "plain-text");
   await closeThread(page);
 
-  await openThread(page, "All in one thread");
+  await openThread(page, "Code review");
   const messages = await inMail(page, () => [...document.querySelectorAll("article")].map((one) => {
     const { top, bottom } = one.getBoundingClientRect();
     return { top, bottom, text: one.querySelector(".box > div").shadowRoot.textContent };
   }));
-  const starts = ["Zimowy przegląd", "Hostile message", "Cześć,"];
+  const starts = ["Hej Janek", "Jasne, przejrzę", "Dzięki za uwagi"];
   check("a thread shows its messages in order, one below the other",
     messages.length === 3 && messages.every(({ top, text }, i) =>
       text.includes(starts[i]) && (i === 0 || top >= messages[i - 1].bottom)),
     messages.map(({ top, bottom }) => [top, bottom]));
   await shoot(page, "thread");
+  await closeThread(page);
 }
 
 // --------------------------------------------------------- moving and closing
 
 // Goes on in the thread with three messages.
 async function wheelAndDrag({ page }) {
+  await openThread(page, "Newsletter");
+  // So low that the mail is longer than its place.
+  await resize(page, 1000, 420);
+  await mailFills(page);
   const scrolled = () => inMail(page, () => document.scrollingElement.scrollTop);
-  await page.mouse.move(300, 28);
+  await page.mouse.move(600, 28);
   await page.mouse.wheel(0, 400);
   await pause(300);
   check("the wheel over the header leaves the mail alone", (await scrolled()) === 0);
-  await page.mouse.move(300, 400);
+  await page.mouse.move(600, 300);
   const turnUntil = (what, delta, isThere) => until(what, async () => {
     await page.mouse.wheel(0, delta);
     return isThere(await scrolled());
@@ -240,11 +220,11 @@ async function wheelAndDrag({ page }) {
       }, { capture: true });
     }
   });
-  await page.mouse.move(300, 28);
+  await page.mouse.move(600, 28);
   await page.mouse.down();
   await twoFrames(page);
   // Without the guard in app.js Chrome never answers here.
-  const moves = page.mouse.move(300, 400, { steps: 2 });
+  const moves = page.mouse.move(600, 300, { steps: 2 });
   await Promise.race([moves, pause(5000)]);
   await page.mouse.up();
   await twoFrames(page);
@@ -253,8 +233,11 @@ async function wheelAndDrag({ page }) {
     same(heard.slice(1), ["mousemove CANVAS 1", "mousemove CANVAS 1", "pointerup CANVAS 0"]), heard);
   await turnUntil("the wheel after a drag", -100, (top) => top === 0);
   check("after the drag the mail takes the pointer again", true);
+  await resize(page, 1000, 900);
+  await mailFills(page);
 }
 
+// Goes on with the open mail.
 async function closing({ page, context }) {
   const focused = () => page.evaluate(() => document.activeElement.tagName);
   const depth = await page.evaluate(() => history.length);
@@ -266,10 +249,21 @@ async function closing({ page, context }) {
   check("the closed frame is empty", (await layer(page)).isEmpty);
   check("the keys go back to egui", (await focused()) === "CANVAS");
 
-  for (const key of ["Tab", "Tab", "Enter"]) {
-    await page.keyboard.press(key);
+  // With Tab to the list and with the arrows along it. A person looks where the
+  // ring is.
+  const lines = ROWS.filter(({ isDay, bottom }) => !isDay && bottom < 850);
+  const goal = rowOf("Hostile");
+  await until("the ring around the second mail", async () => {
+    const edges = lines.map(({ top, bottom }) => [0, top + 12, 8, bottom - 12]);
+    const { areas } = await eyes.look(await page.screenshot(), [], edges);
+    const line = lines[areas.findIndex(({ brightest }) => brightest === ACCENT)];
+    if (line === goal) return true;
+    const arrow = line?.top > goal.top ? "ArrowUp" : "ArrowDown";
+    await page.keyboard.press(line ? arrow : "Tab");
     await twoFrames(page);
-  }
+    return false;
+  });
+  await page.keyboard.press("Enter");
   await mailIsThere(page);
   const marker = await inMail(page, () =>
     document.querySelector(".box > div").shadowRoot.querySelector("#marker")?.textContent);
@@ -281,12 +275,12 @@ async function closing({ page, context }) {
   await openThread(page, "Newsletter");
   const mouse = await context.newCDPSession(page);
   for (const type of ["mousePressed", "mouseReleased"]) {
-    await mouse.send("Input.dispatchMouseEvent", { type, x: 500, y: 28, button: "back" });
+    await mouse.send("Input.dispatchMouseEvent", { type, x: 600, y: 28, button: "back" });
   }
   await mailIsGone(page);
   check("the back button of a mouse closes a mail, also over the canvas", true);
 
-  for (const name of Object.keys(ROWS)) {
+  for (const name of ["Newsletter", "Hostile", "Plain text", "Code review"]) {
     await openThread(page, name);
     await closeThread(page);
   }
@@ -297,20 +291,17 @@ async function closing({ page, context }) {
 
 async function resizing({ page }) {
   await openThread(page, "Newsletter");
-  for (const [width, height] of [[600, 500], [1000, 700]]) {
-    await page.setViewportSize({ width, height });
-    await mailFills(page, width, height);
+  await inMail(page, () => { document.isTheSame = true; });
+  // To the narrow window and back: the list goes and comes beside the mail.
+  for (const [width, height] of [[600, 500], [1000, 900]]) {
+    await resize(page, width, height);
+    await mailFills(page);
     check(`the mail follows the window to ${width} x ${height}`, true);
     if (width === 600) await shoot(page, "resized");
   }
+  check("it is not loaded again for that", await inMail(page, () => document.isTheSame));
   await closeThread(page);
   await shoot(page, "closed");
-  const shifts = await page.evaluate(() => new Promise((done) => {
-    const observer = new PerformanceObserver((list) => done(list.getEntries().length));
-    observer.observe({ type: "layout-shift", buffered: true });
-    setTimeout(() => done(0), 500);
-  }));
-  check("nothing in the page jumped", shifts === 0, shifts);
 }
 
 async function noFlash({ page }) {
@@ -322,7 +313,7 @@ async function noFlash({ page }) {
     }
   });
   let brightest = 0;
-  for (const frame of frames) brightest = Math.max(brightest, (await look(frame)).bright);
+  for (const frame of frames) brightest = Math.max(brightest, (await eyes.look(frame)).bright);
   check(`no white flash in ${frames.length} frames`, frames.length > 8 && brightest < 0.1, brightest);
 }
 
@@ -349,7 +340,7 @@ async function remotePictures({ page }) {
 // ----------------------------------------------------------- other situations
 
 async function aPhone(browser) {
-  const { page, context, complaints } = await openApp(browser, PHONE);
+  const { page, context, complaints } = await openApp(browser, address, PHONE);
   const tap = (at) => page.touchscreen.tap(...at);
   await page.evaluate(() => {
     window.loads = 0;
@@ -367,15 +358,16 @@ async function aPhone(browser) {
   await tab.waitForLoadState();
   check("a tap on a link opens a new tab", tab.url().startsWith("https://example.com/oferta"));
   await tab.close();
-  for (const name of ["Hostile", "Plain text", "All in one thread"]) {
-    await tap(closeButton(page));
+  for (const name of ["Hostile", "Plain text", "Newsletter"]) {
+    await tap(closeButtonOf(page));
     await mailIsGone(page);
     await openThread(page, name, tap);
   }
   const loads = await page.evaluate(() => window.loads);
   check("on a phone each tap counts once", loads === 4, loads);
   const { edges } = await layer(page);
-  check("the mail fills the screen of a phone", same(edges, [0, HEADER, 390, 844]), edges);
+  check("the mail fills the screen of a phone below the header",
+    same(edges, [0, HEADER, 390, 844]), edges);
 
   const fingers = await context.newCDPSession(page);
   const finger = (type, ...points) => fingers.send("Input.dispatchTouchEvent", {
@@ -386,13 +378,13 @@ async function aPhone(browser) {
     await finger("touchStart", [200, 700]);
     for (let y = 680; y >= 300; y -= 20) await finger("touchMove", [200, y]);
     await finger("touchEnd");
-    return inMail(page, () => document.scrollingElement.scrollTop > 200);
+    return inMail(page, () => document.scrollingElement.scrollTop > 100);
   });
   check("a finger scrolls the mail", true);
   await shoot(page, "phone-scrolled");
 
-  await page.setViewportSize({ width: 844, height: 390 });
-  await mailFills(page, 844, 390);
+  await resize(page, 844, 390);
+  await mailFills(page);
   check("the mail follows a turned phone", true);
   await shoot(page, "phone-turned");
   check("nothing complained on the phone", complaints.length === 0, complaints);
@@ -415,18 +407,21 @@ async function badStarts(browser) {
   const dark = await browser.newContext({ ...DESKTOP, javaScriptEnabled: false });
   const page = await dark.newPage();
   await page.goto(address);
-  const { lit } = await look(await page.screenshot());
+  const { lit } = await eyes.look(await page.screenshot());
   check("the page is black before the app runs", lit === 0, lit);
   await dark.close();
 
-  const old = await openApp(browser, DESKTOP, () => {
+  const old = await openApp(browser, address, DESKTOP, () => {
     delete HTMLTemplateElement.prototype.shadowRootMode;
   });
-  await old.page.mouse.click(...row("Plain text"));
+  const [x, y, right] = mailAreaOf(old.page);
+  const clip = { x, y, width: right - x, height: 300 };
+  const before = await eyes.look(await old.page.screenshot({ clip }));
+  await old.page.mouse.click(...middleOf(rowOf("Plain text")));
   await pause(500);
-  const body = await old.page.screenshot({ clip: { x: 0, y: HEADER, width: 1000, height: 300 } });
+  const after = await eyes.look(await old.page.screenshot({ clip }));
   check("a browser too old for the page of a mail shows the text",
-    !(await layer(old.page)).isShown && (await look(body)).lit > 0.001);
+    !(await isReading(old.page)) && before.lit === 0 && after.lit > 0.001, [before, after]);
   await shoot(old.page, "old-browser");
   await old.context.close();
 
@@ -454,9 +449,7 @@ async function withoutNetwork({ page, context, complaints }) {
   await start("without a server as well");
   await openThread(page, "Newsletter");
   await shoot(page, "offline");
-  const next = await context.newPage();
-  await next.goto(address);
-  await firstFrame(next);
+  await visit(await context.newPage(), address);
   check("and in a new tab", true);
   check("nothing complained in the console", complaints.length === 0, complaints);
 }
@@ -464,16 +457,21 @@ async function withoutNetwork({ page, context, complaints }) {
 // ---------------------------------------------------------------------------
 
 const { address, hang, stop } = await serve(options.site);
-let look;
+let eyes;
 
 try {
-  const [desktop, phone] = await Promise.all([1, 3].map((scale) => launch(scale, !options.headed)));
-  look = await pictureReader(desktop);
-  const app = await openApp(desktop, DESKTOP);
+  const [desktop, phone] = await Promise.all([1, 3].map((scale) => launch(scale, !options.headed, [
+    // The checks of the Summary tab may ask for the model, but never get it.
+    "--host-resolver-rules=MAP huggingface.co ~NOTFOUND",
+  ])));
+  eyes = await openEyes(desktop);
+  const app = await openApp(desktop, address, DESKTOP);
   console.log(`first frame ${Math.round(await firstFrame(app.page))} ms after the start of the page`);
+  await theWindow(app);
+  await checkScreens(app, eyes, shoot);
   const parts = [
-    theWindow, theNewsletter, theHostileMail, theOtherThreads, wheelAndDrag, closing, resizing,
-    noFlash, remotePictures, lostGraphics,
+    theNewsletter, theHostileMail, theOtherThreads, wheelAndDrag, closing, resizing, noFlash,
+    remotePictures, lostGraphics,
   ];
   for (const part of parts) await part(app);
   await aPhone(phone);

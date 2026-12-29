@@ -2,6 +2,8 @@
 # Builds the app for the browser into the folder site/ of the target folder
 # (CARGO_TARGET_DIR, or target/web):
 #   web/build.sh && python3 web/serve.py
+# With --samples the mailbox also has the mails that smoke.mjs looks for, and the
+# folder is site-samples/.
 # Needs bun and once:
 #   rustup target add wasm32-unknown-unknown
 #   cargo install wasm-bindgen-cli --version 0.2.129 --locked
@@ -9,6 +11,11 @@ set -eu
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target/web}"
 site="$CARGO_TARGET_DIR/site"
+features=
+if [ "${1:-}" = --samples ]; then
+  site="$site-samples"
+  features=samples
+fi
 
 # The tool and the crate have to be the same version.
 pinned="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' crates/mail-app/Cargo.toml)"
@@ -19,7 +26,8 @@ fi
 
 bun install --cwd web --frozen-lockfile
 
-cargo rustc --locked -p mail-app --lib --crate-type cdylib --profile web --target wasm32-unknown-unknown
+cargo rustc --locked -p mail-app --lib --crate-type cdylib --profile web --target wasm32-unknown-unknown \
+  --features "$features"
 
 rm -rf "$site"
 mkdir -p "$site/new"

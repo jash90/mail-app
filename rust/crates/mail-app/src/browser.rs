@@ -23,6 +23,9 @@ extern "C" {
     #[wasm_bindgen(method, js_name = hideMail)]
     fn hide_mail(this: &Host);
 
+    #[wasm_bindgen(method, js_name = focusMail)]
+    fn focus_mail(this: &Host);
+
     #[wasm_bindgen(method, js_name = setCanGoBack)]
     fn set_can_go_back(this: &Host, can_go_back: bool);
 }
@@ -97,6 +100,11 @@ impl WebView for Frame {
             }
             None => self.0.hide_mail(),
         }
+    }
+
+    /// Tab leads through the links of the mail and then back to the canvas.
+    fn focus(&mut self) {
+        self.0.focus_mail();
     }
 
     /// Links never come by here: the page opens them in a new tab.

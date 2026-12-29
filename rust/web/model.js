@@ -40,9 +40,15 @@ export async function download(file, onProgress) {
   // asks the user, and nobody has to wait for the answer.
   navigator.storage.persist?.().catch(() => {});
   const isThere = await ask("download", file, { signal, onProgress });
-  if (isThere) await keepWllama();
+  // From now on a cancel only ends the waiting: the model is there.
+  if (isThere) await Promise.race([keepWllama(), cancelled(signal)]);
   return isThere;
 }
+
+const cancelled = (signal) => new Promise((end) => {
+  if (signal.aborted) end();
+  signal.addEventListener("abort", end);
+});
 
 export function cancelDownload() {
   downloading?.abort();
@@ -106,6 +112,19 @@ let writing;
 // the page is loaded again.
 let usesGpu;
 let isGpuProven = false;
+// Since a model went there, until the app releases it.
+let isGpuBusy = false;
+
+// The key in localStorage for the build whose model was too much for the GPU.
+const TOO_MUCH = "model without GPU";
+
+// app.js calls it when the browser has taken the graphics away and the page has
+// to start again. If the model was using them, it does without them until there
+// is a new build: after a second time Chrome gives the page no graphics at all,
+// and then not even the list of mails shows.
+export function graphicsLost() {
+  if (isGpuBusy) localStorage.setItem(TOO_MUCH, CACHE);
+}
 
 async function newEngine() {
   const { Wllama } = await import(`${WLLAMA}index.js`);
@@ -120,6 +139,7 @@ async function newEngine() {
 
 // Without 16-bit numbers llama.cpp leaves the GPU alone.
 async function hasGpu() {
+  if (localStorage.getItem(TOO_MUCH) === CACHE) return false;
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
   return adapter?.features.has("shader-f16") ?? false;
 }
@@ -138,10 +158,25 @@ async function canCount(next) {
 export async function load(file) {
   if (engine) return;
   usesGpu ??= await hasGpu();
-  const next = await newEngine();
-  const model = await next.cacheManager.open(file.name);
-  if (!model) throw new Error(`Nie udało się wczytać modelu: brak pliku ${file.name}`);
   try {
+    await start(file, usesGpu);
+  } catch (error) {
+    if (!usesGpu) throw error;
+    await start(file, false);
+    // Only now it is clear that neither the file nor the network was to blame.
+    usesGpu = false;
+  }
+}
+
+async function start(file, isOnGpu) {
+  let next;
+  try {
+    // Its mark counts too: another tab may be writing the file again.
+    const isThere = await isInstalled(file);
+    next = await newEngine();
+    const model = isThere && await next.cacheManager.open(file.name);
+    if (!model) throw new Error(`brak pliku ${file.name}`);
+    if (isOnGpu) isGpuBusy = true;
     // The same numbers as in mail-llm.
     await next.loadModel([model], {
       n_ctx: 2048,
@@ -150,23 +185,23 @@ export async function load(file) {
       n_parallel: 1,
       n_ctx_checkpoints: 0,
       n_threads: Math.min(4, navigator.hardwareConcurrency),
-      n_gpu_layers: usesGpu ? undefined : 0,
+      n_gpu_layers: isOnGpu ? undefined : 0,
       warmup: false,
     });
     blank = await next.saveSlotState();
-    if (usesGpu && !isGpuProven) {
+    if (isOnGpu && !isGpuProven) {
       isGpuProven = await canCount(next);
       if (!isGpuProven) throw new Error("the GPU computes nonsense");
     }
   } catch (error) {
-    await next.exit();
-    if (!usesGpu) throw new Error(`Nie udało się wczytać modelu: ${error.message}`);
-    usesGpu = false;
-    await load(file);
-    return;
+    await next?.exit();
+    throw new Error(`Nie udało się wczytać modelu: ${textOf(error)}`);
   }
   engine = next;
 }
+
+// Some errors of wllama are bare texts.
+const textOf = (error) => error?.message ?? String(error);
 
 // Answers a rendered prompt. `isFinished`: the model ended the answer itself.
 // `timings` are those of llama.cpp. Null when it was stopped.
@@ -182,6 +217,7 @@ export function stop() {
 
 async function answer(file, prompt, sampling, signal) {
   await load(file);
+  if (signal.aborted) return null;
   try {
     // wllama contains the server of llama.cpp. It saves the state of the last
     // prompt when the next one comes, which adds up to half a gigabyte. A blank
@@ -198,12 +234,12 @@ async function answer(file, prompt, sampling, signal) {
     return { text, isFinished: reason === "stop", timings };
   } catch (error) {
     if (signal.aborted) return null;
-    if (error.message.includes("exceeds the available context size")) {
+    if (textOf(error).includes("exceeds the available context size")) {
       throw new Error("Tekst jest za długi dla modelu.");
     }
     // It has crashed, and nothing more will come of it.
-    await release();
-    if (!usesGpu) throw new Error(`Model przerwał pracę: ${error.message}`);
+    await leaveEngine();
+    if (!usesGpu) throw new Error(`Model przerwał pracę: ${textOf(error)}`);
     usesGpu = false;
     return answer(file, prompt, sampling, signal);
   }
@@ -211,6 +247,11 @@ async function answer(file, prompt, sampling, signal) {
 
 // Frees the memory.
 export async function release() {
+  await leaveEngine();
+  isGpuBusy = false;
+}
+
+async function leaveEngine() {
   const last = engine;
   engine = undefined;
   await last?.exit();

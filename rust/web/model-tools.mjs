@@ -8,8 +8,8 @@ import { Readable } from "node:stream";
 import { setTimeout as pause } from "node:timers/promises";
 
 // Serves it the way Hugging Face does: from another origin, over a redirect to
-// yet another one, with CORS and ranges, and free to be cached. On demand it misbehaves, one entry of
-// `faults` for each request:
+// yet another one, with CORS and ranges, and free to be cached. On demand it
+// misbehaves, one entry of `faults` for each request:
 //   { status }          answers with an error
 //   { bytes, isCut }    stops after so many bytes: cuts the line or falls silent
 //   { hasNoRanges }     sends the whole file whatever it was asked for
@@ -117,7 +117,9 @@ export const download = (bridge, file, cancelAt) => bridge.evaluate(async (it, {
     cancelled = performance.now();
     it.cancelDownload();
   }).then((isThere) => ({ isThere }), ({ message }) => ({ error: message }));
-  const tooLong = new Promise((end) => setTimeout(end, 300_000, { error: "still not over" }));
+  // Not even for a line with 100 KB a second.
+  const patience = 300_000 + file.bytes / 100;
+  const tooLong = new Promise((end) => setTimeout(end, patience, { error: "still not over" }));
   const answer = await Promise.race([work, tooLong]);
   const end = performance.now();
   return { ...answer, progress, ms: end - start, msToStop: end - cancelled };

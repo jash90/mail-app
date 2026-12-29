@@ -1,9 +1,14 @@
 // Downloads a model into the built app and lets it write, in the installed
 // Google Chrome and through web/model.js, without the screens:
 //   web/build.sh
-//   node web/model-smoke.mjs [--model Qwen3.5-0.8B-Q4_K_M.gguf | --huggingface] [--site folder]
-// --model takes the file from this disk, --huggingface from its real address
-// (533 MB). Without them only the download is checked, with a small file.
+//   node web/model-smoke.mjs
+//     only checks the download, with a small file
+//   node web/model-smoke.mjs --model folder/Qwen3.5-0.8B-Q4_K_M.gguf
+//     goes on with a model from this disk. The small one is enough for the code,
+//     Qwen3.5-2B-Q4_K_M.gguf is the one that the app offers. Any of models.rs will do.
+//   node web/model-smoke.mjs --model Qwen3.5-0.8B-Q4_K_M.gguf --huggingface
+//     takes it from its real address
+// --site folder: another build than the one of build.sh.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -25,12 +30,13 @@ const { values: options } = parseArgs({
   },
 });
 
-// QWEN35_08B of mail_app_core::models.
-function qwen() {
+// The entry in mail_app_core::models with this file.
+function modelOf(fileName) {
   const source = fs.readFileSync(
     new URL("../crates/mail-app-core/src/models.rs", import.meta.url), "utf8",
   ).replaceAll(/\\\n\s*/g, "");
-  const model = source.slice(source.indexOf("QWEN35_08B: ModelFile"));
+  const model = source.split("ModelFile = ModelFile {").find((it) => it.includes(`"${fileName}"`));
+  if (!model) throw new Error(`models.rs has no ${fileName}`);
   const field = (key) => new RegExp(`\\b${key}: "?([^",]+)`).exec(model)[1];
   return {
     name: field("file_name"),
@@ -172,6 +178,105 @@ async function watchFrames(page) {
   };
 }
 
+// ------------------------------------------------- what may happen meanwhile
+
+// Runs in the page before everything else and notes which engines it starts.
+function noteEngines() {
+  window.engines = [];
+  const Real = Blob;
+  globalThis.Blob = class extends Real {
+    constructor(parts, options) {
+      super(parts, options);
+      const script = String(parts?.[0]);
+      if (!script.startsWith("const RUN_OPTIONS")) return;
+      window.engines.push(script.includes("requestAdapter:async()=>null") ? "CPU" : "GPU");
+    }
+  };
+}
+const enginesOf = (page) => page.evaluate(() => window.engines.splice(0));
+
+async function severalTabs(context, address, file) {
+  const [one, other] = [
+    await open(context, address, noteEngines), await open(context, address, noteEngines),
+  ];
+  const both = () => Promise.all([one, other].map(({ bridge }) => write(bridge, file, INVOICE)));
+  await both();
+  const answers = await both();
+  check("two tabs write at the same time", answers.every(isRight), answers);
+  await other.bridge.evaluate((it) => it.release());
+  await enginesOf(one.page);
+  await enginesOf(other.page);
+
+  // The other tab has the model in memory, so the file may go.
+  await remove(other.bridge, file);
+  check("a model in memory writes on when another tab deletes its file",
+    isRight(await write(one.bridge, file, INVOICE)));
+  await one.bridge.evaluate((it) => it.release());
+  const missing = `Nie udało się wczytać modelu: brak pliku ${file.name}`;
+  const gone = await write(one.bridge, file, INVOICE);
+  check("after that there is a text for the user", gone.error === missing, gone);
+
+  // As if another tab had begun to download it again.
+  await one.page.evaluate(async (name) => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("cache");
+    const writer = await (await folder.getFileHandle(name, { create: true })).createWritable();
+    await writer.write(new Uint8Array(1_000_000));
+    await writer.close();
+  }, file.name);
+  const part = await write(one.bridge, file, INVOICE);
+  check("a part of the file is as good as none",
+    part.error === missing && same(await enginesOf(one.page), []), part);
+  await remove(one.bridge, file);
+  await download(one.bridge, file);
+  const answer = await write(one.bridge, file, INVOICE);
+  const engines = await enginesOf(one.page);
+  check("the GPU is not blamed for a file that was missing",
+    isRight(answer) && same(engines, ["GPU"]), { answer, engines });
+
+  // llama.cpp refuses a call. wllama then throws a bare text.
+  await one.bridge.evaluate((it) => it.release());
+  await one.page.close();
+  const refused = await open(context, address, takeAway, `if (!globalThis.document) {
+    const send = self.postMessage.bind(self);
+    let isRefusing = false;
+    new BroadcastChannel("refuse").onmessage = () => { isRefusing = true; };
+    self.postMessage = (data, transfer) => {
+      if (!isRefusing || !(data?.result instanceof Uint8Array)) return send(data, transfer);
+      isRefusing = false;
+      return send({ callbackId: data.callbackId, err: 'Action "completion" failed' });
+    };
+  }`);
+  await refused.bridge.evaluate((it, file) => it.load(file), file);
+  await refused.page.evaluate(() => new Promise((sent) => {
+    new BroadcastChannel("refuse").postMessage("the next call");
+    setTimeout(sent, 300);
+  }));
+  const second = await write(refused.bridge, file, INVOICE);
+  check("a call that fails is tried again with a new engine", isRight(second), second);
+  await refused.page.close();
+  await other.page.close();
+}
+
+// After the GPU process has died a second time Chrome gives a page no graphics
+// any more, and then the app shows nothing at all. All tabs start again.
+async function aCrash(context, address, file) {
+  const { page, bridge } = await open(context, address, noteEngines);
+  await bridge.evaluate((it, file) => it.load(file), file);
+  check("the model starts on the GPU", same(await enginesOf(page), ["GPU"]));
+  const reload = page.waitForEvent("load");
+  const devtools = await context.newCDPSession(page);
+  devtools.send("Browser.crashGpuProcess").catch(() => {});
+  await reload;
+  await firstFrame(page);
+  const next = await bridgeOf(page);
+  const answer = await write(next, file, INVOICE);
+  const engines = await enginesOf(page);
+  check("after a crash of the GPU the page starts again and the model leaves the GPU alone",
+    isRight(answer) && same(engines, ["CPU"]), { answer, engines });
+  if (answer.answer) tellSpeed("after a crash", answer.answer);
+  await page.close();
+}
+
 // Runs in the page before everything else and puts the same code before the
 // scripts of all workers that wllama makes, so that nobody finds what is gone.
 function takeAway(code) {
@@ -272,8 +377,8 @@ async function anUpdate(site, profile, address, file) {
 }
 
 async function theModel(folder) {
-  const file = qwen();
-  const source = options.model && await serveModel(options.model);
+  const file = modelOf(path.basename(options.model));
+  const source = options.huggingface ? undefined : await serveModel(options.model);
   if (source) file.url = source.url;
   const site = path.join(folder, "site");
   fs.cpSync(options.site, site, { recursive: true });
@@ -282,12 +387,14 @@ async function theModel(folder) {
   const browser = await launchWith(profile);
   const firstVisit = await open(browser, address);
   await writing(firstVisit, file);
+  await severalTabs(browser, address, file);
   await weakBrowsers(browser, address, file);
   source?.close();
   await stop();
   const answer = await write(firstVisit.bridge, file, INVOICE);
   check("when the network goes away the tab of the first visit loads it again",
     isRight(answer), answer);
+  await aCrash(browser, address, file);
   await browser.close();
   await anUpdate(site, profile, address, file);
   await offline(await open(await launchWith(profile), address), file);
@@ -300,7 +407,7 @@ const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "mail-model-"));
 let problem;
 try {
   await checkDownloads(await launch(1, true), options.site, temporary);
-  if (options.model || options.huggingface) await theModel(temporary);
+  if (options.model) await theModel(temporary);
 } catch (error) {
   problem = error;
 }

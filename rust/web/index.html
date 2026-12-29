@@ -19,8 +19,11 @@
 </head>
 <body>
 <canvas aria-label="Mail"></canvas>
+<!-- What Tab finds before and after a mail: app.js leads from there to the canvas. -->
+<span tabindex="0"></span>
 <!-- A mail runs nothing here. All it may do is open its links in new tabs. -->
 <iframe title="Messages" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+<span tabindex="0"></span>
 <p role="alert" hidden>Mail could not start. Reload the page, or use a current browser with WebGL.</p>
 <script type="module" src="./BUILD_ID/app.js"></script>
 </body>

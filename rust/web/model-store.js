@@ -62,8 +62,9 @@ const tasks = {
 
   async remove({ name }) {
     const folder = await openFolder();
-    await remove(folder, markOf(name));
+    // It stays while another tab reads it, and then its mark has to stay too.
     await remove(folder, name);
+    await remove(folder, markOf(name));
   },
 
   // Whether it is there now: not when it was cancelled.
@@ -73,15 +74,23 @@ const tasks = {
       return true;
     }
     const folder = await openFolder();
+    const mark = markOf(file.name);
     const part = new Part(await lock(folder, file.name), file.bytes);
     try {
-      // With a mark it was a whole file once, of another version.
-      const isOutdated = await remove(folder, markOf(file.name));
-      if (isOutdated || part.length > file.bytes) part.startOver();
+      if (part.length !== file.bytes) {
+        // With a mark it was a whole file once, of another version.
+        const isOutdated = await remove(folder, mark);
+        if (isOutdated || part.length > file.bytes) part.startOver();
+      }
       postMessage({ progress: part.length });
       await part.requireSpace();
       await part.hashExisting();
-      await complete(part, file);
+      // The mark does not count here: a tab closed while it writes one leaves it empty.
+      if (part.length === file.bytes && part.hash() !== file.sha256) {
+        await remove(folder, mark);
+        part.startOver();
+      }
+      if (part.length < file.bytes) await complete(part, file);
     } catch (error) {
       if (stopped.signal.aborted) return false;
       // A full disk harms the whole computer, so the space is given back.
@@ -91,7 +100,7 @@ const tasks = {
       part.close();
       if (part.length === 0) await remove(folder, file.name);
     }
-    await write(folder, markOf(file.name), file.sha256);
+    await write(folder, mark, file.sha256);
     return true;
   },
 };
@@ -184,6 +193,7 @@ async function lock(folder, name) {
 
 async function write(folder, name, text) {
   const access = await lock(folder, name);
+  access.truncate(0);
   access.write(new TextEncoder().encode(text));
   access.flush();
   access.close();
@@ -204,10 +214,6 @@ async function remove(folder, name) {
 
 // Fetches what is missing of the part and checks the whole.
 async function complete(part, file) {
-  if (part.length === file.bytes) {
-    if (part.hash() === file.sha256) return;
-    part.startOver();
-  }
   let pauses = PAUSES.values();
   // The most that was ever there. A server without ranges sends everything
   // again, and one that also breaks off each time must not go on for ever.

@@ -130,10 +130,7 @@ async fn work(desk: Rc<Desk>) {
 impl Desk {
     async fn carry_out(self: &Rc<Self>, effect: Effect) {
         match effect {
-            Effect::CheckModel => {
-                let installed = is_installed(&self.file).await.is_truthy();
-                self.send(Event::ModelChecked { installed });
-            }
+            Effect::CheckModel => self.check().await,
             Effect::DownloadModel => {
                 let event = self.download().await;
                 self.send(event);
@@ -142,10 +139,17 @@ impl Desk {
                 if let Err(error) = remove(&self.file).await {
                     log::error!("The model was not deleted: {}", text_of(&error));
                 }
+                // It is still there when another tab was reading it.
+                self.check().await;
             }
             Effect::Summarize { job, messages } => {
                 self.job.set(Some(job));
-                let result = self.write(&messages).await;
+                let result = self.write(job, &messages).await;
+                if result.is_err() && !self.has_model().await {
+                    // Another tab, or the browser in need of space, has deleted
+                    // it. The app has to know before it goes on with the next mail.
+                    self.send(Event::ModelChecked { installed: false });
+                }
                 // A stopped job sends nothing.
                 if self.job.take().is_some() {
                     self.send(Event::SummaryFinished { job, result });
@@ -155,6 +159,15 @@ impl Desk {
             // The first two never wait, and links are not for this worker.
             Effect::StopSummary { .. } | Effect::CancelDownload | Effect::OpenUrl(_) => {}
         }
+    }
+
+    async fn check(&self) {
+        let installed = self.has_model().await;
+        self.send(Event::ModelChecked { installed });
+    }
+
+    async fn has_model(&self) -> bool {
+        is_installed(&self.file).await.is_truthy()
     }
 
     async fn download(self: &Rc<Self>) -> Event {
@@ -172,16 +185,18 @@ impl Desk {
         }
     }
 
-    async fn write(&self, messages: &[ChatMessage]) -> Result<String, String> {
+    async fn write(&self, job: u64, messages: &[ChatMessage]) -> Result<String, String> {
         let prompt = render_prompt(messages, &self.model.format).replace('\0', "");
         let sampling = self.model.sampling;
+        // With the same seed a retry would end in the same empty answer.
+        let seed = sampling.seed.wrapping_add(job as u32);
         // The names are those of llama.cpp's server.
         let sampling = object([
             ("temperature", sampling.temperature.into()),
             ("top_p", sampling.top_p.into()),
             ("top_k", sampling.top_k.into()),
             ("repeat_penalty", sampling.repeat_penalty.into()),
-            ("seed", sampling.seed.into()),
+            ("seed", seed.into()),
             ("max_tokens", sampling.max_tokens.into()),
         ]);
         let answer = write(&self.file, &prompt, &sampling)
