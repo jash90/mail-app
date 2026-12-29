@@ -74,6 +74,43 @@ fn the_title_of_a_mail_is_not_part_of_its_text() {
     assert_eq!(sanitize(html).as_deref(), Some("<p>Hej</p>"));
 }
 
+/// They would lead into the app itself: a click opens it once more in a browser
+/// and empties the page in WebKit.
+#[test]
+fn an_address_without_a_host_is_dropped() {
+    for url in [
+        "",
+        " ",
+        "#top",
+        "?code=1",
+        "/login",
+        "page.html",
+        "\\\\example.com",
+    ] {
+        let html = format!("<a href=\"{url}\">Hej</a><img src=\"{url}\">");
+        let clean = sanitize(&html).expect("markup");
+        assert!(!clean.contains("href"), "{url}: {clean}");
+        assert!(!clean.contains("src"), "{url}: {clean}");
+    }
+}
+
+#[test]
+fn an_address_that_only_lacks_the_scheme_gets_one() {
+    let html = r#"<a href="//example.com/a">Hej</a><img src="//example.com/b.png">"#;
+    let clean = sanitize(html).expect("markup");
+    assert!(clean.contains(r#"href="https://example.com/a""#), "{clean}");
+    assert!(
+        clean.contains(r#"src="https://example.com/b.png""#),
+        "{clean}"
+    );
+}
+
+/// Else a black mail gets a white scroll bar.
+#[test]
+fn the_page_asks_for_dark_controls() {
+    assert!(page("<p>Hej</p>").contains(":root{color-scheme:dark}"));
+}
+
 /// `:host { position: fixed !important }` in a mail beats every rule of the
 /// page and would leave its box empty. An element without a box of its own
 /// has no position. Seen in WebKit with `golden/extra/hostile.html`.

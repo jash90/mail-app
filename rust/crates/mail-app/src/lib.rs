@@ -9,6 +9,7 @@ pub mod signals;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub mod web_view;
 mod window;
+pub mod worker;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
