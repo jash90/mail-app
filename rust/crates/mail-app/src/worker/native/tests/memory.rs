@@ -36,3 +36,37 @@ fn the_model_is_freed_before_its_file_is_deleted() {
     assert_eq!(diary.entries(), [LOAD, "write 12", "free"]);
     assert_eq!(folder.models(), 0);
 }
+
+/// A phone in the background draws no frames, so nobody releases the model there.
+#[test]
+fn a_model_without_a_job_is_freed_after_a_while_and_comes_back_for_the_next() {
+    const WHILE: Duration = Duration::from_millis(600);
+    let (folder, diary) = (Folder::new(), Diary::default());
+    let (ctx, load) = (egui::Context::default(), diary.clone().load());
+    let mut worker = NativeWorker::with_engine(&folder.0, model(NO_SERVER), &ctx, load, WHILE);
+
+    let mut last_job = Instant::now();
+    for job in 1..=2 {
+        last_job = Instant::now();
+        worker.run(summarize(job, "Faktura"));
+        thread::sleep(WHILE / 2);
+    }
+    // What does not need the model does not keep it.
+    let is_freed = |entries: &[String]| {
+        let last_job = entries.iter().position(|it| it == "write 13");
+        last_job.is_some_and(|at| entries[at..].contains(&"free".to_owned()))
+    };
+    while !is_freed(&diary.entries()) {
+        assert!(last_job.elapsed() < PATIENCE, "{:?}", diary.entries());
+        worker.run(Effect::CheckModel);
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(last_job.elapsed() >= WHILE, "it has to wait");
+
+    worker.run(summarize(3, "Faktura"));
+    let answers = answers(&mut worker);
+    assert!(answers.contains(&"summary 3".to_owned()), "{answers:?}");
+    let entries = diary.entries();
+    let end = entries.iter().position(|it| it == "write 14").unwrap();
+    assert_eq!(entries[end - 2..end], ["free", LOAD]);
+}

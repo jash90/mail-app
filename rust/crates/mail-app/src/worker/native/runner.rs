@@ -10,7 +10,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 pub struct Task {
     pub effect: Effect,
@@ -65,13 +66,17 @@ pub struct Runner {
     pub load: Load,
     /// Stays between two jobs, because loading takes about a second.
     pub engine: Option<Box<dyn Writer>>,
+    /// How long it stays when no job comes.
+    pub rest: Duration,
+    /// When the engine had its last one.
+    pub last_job: Instant,
     pub outbox: Arc<Outbox>,
 }
 
 impl Runner {
     /// Returns when everything is done and no more tasks can come.
     pub fn run(mut self, tasks: Receiver<Task>) {
-        for task in tasks {
+        while let Some(task) = self.next(&tasks) {
             let result = catch_unwind(AssertUnwindSafe(|| self.perform(&task)));
             let answer = result.unwrap_or_else(|_| {
                 // Nobody knows what the panic has left of it.
@@ -82,6 +87,22 @@ impl Runner {
                 self.outbox.send(event);
             }
         }
+    }
+
+    /// Waits for the next task, but does not keep the model in memory for ever.
+    /// The app releases it after the last mail. In the background, though, a
+    /// phone draws no frames, and the app neither hears of an answer nor asks
+    /// for anything.
+    fn next(&mut self, tasks: &Receiver<Task>) -> Option<Task> {
+        if self.engine.is_some() {
+            let left = self.rest.saturating_sub(self.last_job.elapsed());
+            match tasks.recv_timeout(left) {
+                Ok(task) => return Some(task),
+                Err(RecvTimeoutError::Timeout) => self.engine = None,
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+        tasks.recv().ok()
     }
 
     fn perform(&mut self, task: &Task) -> Option<Event> {
@@ -140,7 +161,9 @@ impl Runner {
         messages: &[ChatMessage],
         cancel: &AtomicBool,
     ) -> Option<Event> {
-        let result = match self.write(job, messages, cancel) {
+        let result = self.write(job, messages, cancel);
+        self.last_job = Instant::now();
+        let result = match result {
             Ok(answer) => checked_answer(&self.model, answer.text, answer.finished),
             Err(LlmError::Cancelled) => return None,
             Err(error) => Err(error.to_string()),

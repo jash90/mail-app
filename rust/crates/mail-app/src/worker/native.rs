@@ -17,6 +17,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SendError, Sender, channel};
 use std::sync::{Arc, Weak};
 use std::thread::{Builder, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// How long the model stays in memory without a job.
+const REST: Duration = Duration::from_secs(30);
 
 /// The side of the window: it hands the effects to the thread and raises a flag
 /// to call one off.
@@ -43,7 +47,7 @@ impl NativeWorker {
             let engine = Engine::load(path, &LoadOptions::default(), cancel)?;
             Ok(Box::new(engine))
         });
-        NativeWorker::with_engine(data_dir, model, ctx, load)
+        NativeWorker::with_engine(data_dir, model, ctx, load, REST)
     }
 
     fn with_engine(
@@ -51,6 +55,7 @@ impl NativeWorker {
         model: ModelFile,
         ctx: &egui::Context,
         load: Load,
+        rest: Duration,
     ) -> NativeWorker {
         let outbox = Arc::new(Outbox::new(ctx));
         let (tasks, waiting) = channel();
@@ -61,6 +66,8 @@ impl NativeWorker {
                 model,
                 load,
                 engine: None,
+                rest,
+                last_job: Instant::now(),
                 outbox: events,
             };
             runner.run(waiting);

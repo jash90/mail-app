@@ -8,7 +8,7 @@ use mail_kernel::dates::{Clock, DateFormat};
 /// Its model needs a file.
 fn start_with_file(folder: &Folder, server: &Server, diary: &Diary) -> NativeWorker {
     let (ctx, load) = (egui::Context::default(), diary.clone().load_file());
-    NativeWorker::with_engine(&folder.0, model(server.url), &ctx, load)
+    NativeWorker::with_engine(&folder.0, model(server.url), &ctx, load, REST)
 }
 
 /// As a second copy of the app does it.

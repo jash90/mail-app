@@ -71,7 +71,7 @@ const NO_SERVER: &str = "http://127.0.0.1:1/model.gguf";
 
 fn start(folder: &Folder, model: ModelFile, diary: &Diary) -> NativeWorker {
     let ctx = egui::Context::default();
-    NativeWorker::with_engine(&folder.0, model, &ctx, diary.clone().load())
+    NativeWorker::with_engine(&folder.0, model, &ctx, diary.clone().load(), REST)
 }
 
 /// For tests that download nothing.
