@@ -88,6 +88,7 @@ impl Writer for FakeModel {
         Ok(Generated {
             text: prompt.to_owned(),
             prompt_tokens: 1,
+            known_tokens: 0,
             generated_tokens: 1,
             first_text_ms: 1,
             total_ms: 1,

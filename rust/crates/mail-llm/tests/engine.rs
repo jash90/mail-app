@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use mail_kernel::chat::{ChatFormat, render_prompt};
 use mail_kernel::model::Sampling;
+use mail_kernel::on_device::on_device_messages;
 use mail_llm::{Engine, Generated, LlmError, LoadOptions};
 
 const PROMPT: &str = "<|im_start|>system\nStreszczasz wiadomości e-mail. Napisz po polsku jedno \
@@ -193,6 +195,7 @@ fn check(gpu: bool) {
     ignores_bytes_that_end_a_c_string(engine, &first);
     tells_when_an_answer_is_cut_off(engine);
     refuses_what_it_cannot_do(engine);
+    knows_an_instruction_that_it_has_read(engine, gpu);
     stops_while_it_loads(gpu);
 }
 
@@ -280,6 +283,50 @@ fn refuses_what_it_cannot_do(engine: &mut Engine) {
     };
     let error = generate(engine, PROMPT, &silent).unwrap_err();
     assert_eq!(error.to_string(), "Model zwrócił pustą odpowiedź");
+}
+
+/// All mail of one language gets the same one. The model must write what it
+/// would have written after reading all of it.
+fn knows_an_instruction_that_it_has_read(engine: &mut Engine, gpu: bool) {
+    let format = ChatFormat {
+        prefix: "",
+        suffix: "<think>\n\n</think>\n\n",
+    };
+    let prompts = [
+        (
+            "Faktura FT/0118 za hosting",
+            "Dzień dobry, przesyłamy fakturę FT/0118 na kwotę 123,00 zł. Termin płatności to 14 dni.",
+        ),
+        (
+            "Spotkanie zespołu",
+            "Cześć, spotkanie przenosimy ze środy na czwartek, godz. 14:00. Sala na drugim piętrze.",
+        ),
+        (
+            "Your order has shipped",
+            "Hi Anna, your order #4471 left our warehouse today. It will arrive on Tuesday.",
+        ),
+    ]
+    .map(|(subject, content)| render_prompt(&on_device_messages(subject, content), &format));
+    let [invoice, meeting, order] = [0, 1, 2];
+    let texts = prompts.each_ref().map(|prompt| {
+        let mut new_engine = load(&model(), gpu, &AtomicBool::new(false)).unwrap();
+        generate(&mut new_engine, prompt, &SAMPLING).unwrap().text
+    });
+    println!("{texts:#?}");
+
+    for (mail, known_tokens) in [
+        (invoice, 0),
+        (meeting, 128),
+        (order, 0),
+        (invoice, 128),
+        (order, 128),
+        (order, 128),
+    ] {
+        let answer = generate(engine, &prompts[mail], &SAMPLING).unwrap();
+        assert_eq!(answer.text, texts[mail]);
+        assert_eq!(answer.known_tokens, known_tokens, "{}", answer.text);
+        assert!(answer.prompt_tokens > 128);
+    }
 }
 
 fn stops_while_it_loads(gpu: bool) {

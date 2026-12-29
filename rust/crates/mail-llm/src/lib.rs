@@ -1,6 +1,7 @@
 //! Runs a language model on the device and brings its file there. The only
 //! crate that knows llama.cpp.
 
+mod beginnings;
 mod cpu;
 mod download;
 mod engine;

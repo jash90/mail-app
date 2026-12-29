@@ -15,6 +15,7 @@ use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
 use mail_kernel::model::Sampling;
 
+use crate::beginnings::Beginnings;
 use crate::utf8::Utf8Joiner;
 use crate::{LlmError, cpu, logs, weights};
 
@@ -75,6 +76,8 @@ impl Default for LoadOptions {
 pub struct Generated {
     pub text: String,
     pub prompt_tokens: usize,
+    /// Of these, how many the model knew from an earlier prompt.
+    pub known_tokens: usize,
     pub generated_tokens: usize,
     pub first_text_ms: u64,
     pub total_ms: u64,
@@ -93,6 +96,7 @@ pub struct Engine {
     model: LlamaModel,
     threads: i32,
     context: NonZeroU32,
+    beginnings: Beginnings,
 }
 
 impl Engine {
@@ -122,6 +126,7 @@ impl Engine {
             model: model.map_err(|error| LlmError::Load(reason(&error)))?,
             threads: i32::try_from(threads).unwrap_or(i32::MAX),
             context: NonZeroU32::new(options.context.max(STEP)).expect("STEP is not zero"),
+            beginnings: Beginnings::default(),
         })
     }
 
@@ -151,15 +156,26 @@ impl Engine {
 
         // These models cannot be rewound to an earlier token, so every answer
         // starts in a new context. That costs about 20 ms.
-        let mut context = self.new_context()?;
+        let mut context = new_context(&self.model, self.context, self.threads)?;
         let mut batch = LlamaBatch::new(STEP as usize, 1);
-        read_prompt(&mut context, &mut batch, &tokens, cancel)?;
+        let known_tokens = self.beginnings.recall(&mut context, &tokens)?;
+        let mut position = known_tokens;
+        for step in tokens[known_tokens..].chunks(STEP as usize) {
+            go_on(cancel)?;
+            let is_last = position + step.len() == tokens.len();
+            decode(&mut context, &mut batch, step, position, is_last)?;
+            if position == 0 && !is_last {
+                self.beginnings.keep(&context, step);
+            }
+            position += step.len();
+        }
 
         let mut sampler = sampler(sampling, self.model.n_vocab());
         let mut joiner = Utf8Joiner::new();
         let mut answer = Generated {
             text: String::new(),
             prompt_tokens: tokens.len(),
+            known_tokens,
             generated_tokens: 0,
             first_text_ms: 0,
             total_ms: 0,
@@ -193,35 +209,23 @@ impl Engine {
         }
         Ok(answer)
     }
-
-    fn new_context(&self) -> Result<LlamaContext<'_>, LlmError> {
-        let params = LlamaContextParams::default()
-            .with_n_ctx(Some(self.context))
-            .with_n_batch(STEP)
-            .with_n_ubatch(STEP)
-            .with_n_threads(self.threads)
-            .with_n_threads_batch(self.threads);
-        logs::forget_error();
-        self.model
-            .new_context(&BACKEND, params)
-            .map_err(|error| LlmError::Generate(reason(&error)))
-    }
 }
 
-fn read_prompt(
-    context: &mut LlamaContext<'_>,
-    batch: &mut LlamaBatch<'_>,
-    tokens: &[LlamaToken],
-    cancel: &AtomicBool,
-) -> Result<(), LlmError> {
-    let mut position = 0;
-    for step in tokens.chunks(STEP as usize) {
-        go_on(cancel)?;
-        let last = position + step.len() == tokens.len();
-        decode(context, batch, step, position, last)?;
-        position += step.len();
-    }
-    Ok(())
+fn new_context(
+    model: &LlamaModel,
+    size: NonZeroU32,
+    threads: i32,
+) -> Result<LlamaContext<'_>, LlmError> {
+    let params = LlamaContextParams::default()
+        .with_n_ctx(Some(size))
+        .with_n_batch(STEP)
+        .with_n_ubatch(STEP)
+        .with_n_threads(threads)
+        .with_n_threads_batch(threads);
+    logs::forget_error();
+    model
+        .new_context(&BACKEND, params)
+        .map_err(|error| LlmError::Generate(reason(&error)))
 }
 
 /// Feeds at most `STEP` tokens to the model. `predict`: it is about to be asked

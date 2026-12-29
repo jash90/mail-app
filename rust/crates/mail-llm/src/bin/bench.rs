@@ -10,7 +10,8 @@
 //! --no-repack leaves the weights in the mapped file (`LoadOptions::repack`)
 //! --threads   for the processor, by default what the app uses
 //!
-//! The first prompt runs once before the measurement and is not recorded.
+//! The first prompt runs once before the measurement and is not recorded. After
+//! that the model knows the instruction, as it does in the app.
 
 use std::error::Error;
 use std::fs;
@@ -76,6 +77,7 @@ struct Run {
     /// memory and has dropped parts of the mapped model.
     page_ins: Option<u64>,
     prompt_tokens: usize,
+    known_tokens: usize,
     generated_tokens: usize,
     characters: usize,
     /// While writing, without the time to the first text.
@@ -180,6 +182,7 @@ fn measure(engine: &mut Engine, prompt: &Prompt, format: &ChatFormat, sampling: 
         total_cpu_ms: None,
         page_ins: None,
         prompt_tokens: 0,
+        known_tokens: 0,
         generated_tokens: 0,
         characters: 0,
         characters_per_second: 0.0,
@@ -205,6 +208,7 @@ fn measure(engine: &mut Engine, prompt: &Prompt, format: &ChatFormat, sampling: 
             run.first_text_ms = answer.first_text_ms;
             run.total_ms = answer.total_ms;
             run.prompt_tokens = answer.prompt_tokens;
+            run.known_tokens = answer.known_tokens;
             run.generated_tokens = answer.generated_tokens;
             run.finished = answer.finished;
             run.text = answer.text;
