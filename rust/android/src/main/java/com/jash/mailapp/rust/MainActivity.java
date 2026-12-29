@@ -1,6 +1,5 @@
 package com.jash.mailapp.rust;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -18,6 +17,12 @@ import com.google.androidgamesdk.GameActivity;
 
 /** The window: a surface that native code draws on, and above it the page of a mail. */
 public final class MainActivity extends GameActivity {
+    /**
+     * All running calls of a process share one megabyte. A link that does not fit ends the app,
+     * and one that just fits leaves the system without an app in front.
+     */
+    private static final int LONGEST_LINK = 100_000;
+
     private PageView page;
 
     /** Closes what is open. False if nothing is. */
@@ -123,6 +128,10 @@ public final class MainActivity extends GameActivity {
     }
 
     void openUrl(String url) {
+        if (url.length() > LONGEST_LINK) {
+            Log.w("Mail", "a link of " + url.length() + " characters was not opened");
+            return;
+        }
         Uri uri = Uri.parse(url).normalizeScheme();
         Intent intent = new Intent(Intent.ACTION_VIEW, uri)
                 .addCategory(Intent.CATEGORY_BROWSABLE)
@@ -130,8 +139,9 @@ public final class MainActivity extends GameActivity {
         runOnUiThread(() -> {
             try {
                 startActivity(intent);
-            } catch (ActivityNotFoundException e) {
-                Log.w("Mail", "no app opens links with " + uri.getScheme());
+            } catch (RuntimeException e) {
+                // There may be no app for it, or one that lets nobody in.
+                Log.w("Mail", "a link with " + uri.getScheme() + " was not opened: " + e);
             }
         });
     }
