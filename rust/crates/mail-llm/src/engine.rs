@@ -108,6 +108,11 @@ impl Engine {
             return Err(LlmError::Load(format!("brak pliku {}", path.display())));
         }
 
+        // The first time that an app on a Mac does this, the system compiles the
+        // shaders of llama.cpp. That takes seconds, and nothing can cut it short.
+        LazyLock::force(&BACKEND);
+        go_on(cancel)?;
+
         let mut params = LlamaModelParams::default();
         if !(options.gpu && GPU_WORKS) {
             // Zero layers alone would leave the GPU in use for large matrices.
