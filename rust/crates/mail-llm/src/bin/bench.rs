@@ -7,6 +7,7 @@
 //! --prompts   JSON: [{"id": "...", "system": "...", "user": "..."}]
 //! --format    qwen35, lfm3, chatml, or a JSON file {"prefix": "...", "suffix": "..."}
 //! --cpu       leaves the GPU alone
+//! --no-repack leaves the weights in the mapped file (`LoadOptions::repack`)
 //! --threads   for the processor, by default what the app uses
 //!
 //! The first prompt runs once before the measurement and is not recorded.
@@ -44,6 +45,7 @@ struct FormatFile {
 struct Report {
     model: PathBuf,
     gpu: bool,
+    repack: bool,
     threads: Option<u32>,
     context: u32,
     temperature: f32,
@@ -65,6 +67,14 @@ struct Run {
     seed: u32,
     first_text_ms: u64,
     total_ms: u64,
+    /// The same two on the clock of the processor, for all threads together. On
+    /// a busy machine they say more, but only with one thread: several burn time
+    /// while they wait for each other.
+    first_text_cpu_ms: Option<u64>,
+    total_cpu_ms: Option<u64>,
+    /// How often a page had to come from the disk. Many: the system is short of
+    /// memory and has dropped parts of the mapped model.
+    page_ins: Option<u64>,
     prompt_tokens: usize,
     generated_tokens: usize,
     characters: usize,
@@ -80,6 +90,7 @@ fn main() -> Result<()> {
     let options = LoadOptions {
         gpu: !arguments.has("--cpu"),
         threads: arguments.find("--threads")?,
+        repack: !arguments.has("--no-repack"),
         ..LoadOptions::default()
     };
     let sampling = Sampling {
@@ -128,6 +139,7 @@ fn main() -> Result<()> {
     let report = Report {
         model,
         gpu: options.gpu,
+        repack: options.repack,
         threads: options.threads,
         context: options.context,
         temperature: sampling.temperature,
@@ -164,6 +176,9 @@ fn measure(engine: &mut Engine, prompt: &Prompt, format: &ChatFormat, sampling: 
         seed: sampling.seed,
         first_text_ms: 0,
         total_ms: 0,
+        first_text_cpu_ms: None,
+        total_cpu_ms: None,
+        page_ins: None,
         prompt_tokens: 0,
         generated_tokens: 0,
         characters: 0,
@@ -172,7 +187,17 @@ fn measure(engine: &mut Engine, prompt: &Prompt, format: &ChatFormat, sampling: 
         text: String::new(),
         error: None,
     };
-    match engine.generate(&text, sampling, &AtomicBool::new(false), &mut |_| {}) {
+    let before = Work::so_far();
+    let mut at_first_text = None;
+    let result = engine.generate(&text, sampling, &AtomicBool::new(false), &mut |_| {
+        at_first_text = at_first_text.or_else(Work::so_far);
+    });
+    if let (Some(before), Some(after)) = (before, Work::so_far()) {
+        run.first_text_cpu_ms = at_first_text.map(|it| it.cpu_ms - before.cpu_ms);
+        run.total_cpu_ms = Some(after.cpu_ms - before.cpu_ms);
+        run.page_ins = Some(after.page_ins - before.page_ins);
+    }
+    match result {
         Ok(answer) => {
             let writing_ms = (answer.total_ms - answer.first_text_ms).max(1);
             run.characters = answer.text.chars().count();
@@ -233,15 +258,45 @@ impl Arguments {
     }
 }
 
-/// Resident memory and, on a Mac, the footprint, each at its highest.
 #[cfg(unix)]
-fn peak_memory() -> (Option<u64>, Option<u64>) {
+fn usage() -> libc::rusage {
     // SAFETY: zero is a valid value of every field, and the call fills in the struct.
-    let usage = unsafe {
+    unsafe {
         let mut usage: libc::rusage = std::mem::zeroed();
         libc::getrusage(libc::RUSAGE_SELF, &raw mut usage);
         usage
-    };
+    }
+}
+
+/// What the process has done since its start.
+#[derive(Clone, Copy)]
+struct Work {
+    /// Without the time that the system has spent for it.
+    cpu_ms: u64,
+    page_ins: u64,
+}
+
+impl Work {
+    #[cfg(unix)]
+    fn so_far() -> Option<Work> {
+        let usage = usage();
+        let time = usage.ru_utime;
+        Some(Work {
+            cpu_ms: time.tv_sec as u64 * 1000 + time.tv_usec as u64 / 1000,
+            page_ins: usage.ru_majflt as u64,
+        })
+    }
+
+    #[cfg(not(unix))]
+    fn so_far() -> Option<Work> {
+        None
+    }
+}
+
+/// Resident memory and, on a Mac, the footprint, each at its highest.
+#[cfg(unix)]
+fn peak_memory() -> (Option<u64>, Option<u64>) {
+    let usage = usage();
     // Apple counts bytes, the others kilobytes.
     let unit = if cfg!(target_vendor = "apple") {
         1

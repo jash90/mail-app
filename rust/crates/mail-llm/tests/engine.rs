@@ -117,6 +117,64 @@ fn a_process_may_end_with_a_model_in_memory() {
     assert!(status.success(), "{status}");
 }
 
+/// The mapped file is not part of it: the system can drop its pages and read
+/// them again, but it cannot do that with a rearranged copy.
+#[test]
+#[ignore = "needs MAIL_LLM_MODEL"]
+fn weights_that_are_not_rearranged_take_no_memory_of_their_own() {
+    // Each in a process of its own, because memory that was freed may stay with the process.
+    const REPACK: &str = "MAIL_LLM_REPACK";
+    let Ok(repack) = std::env::var(REPACK) else {
+        let [with, without] = ["yes", "no"].map(|repack| {
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "--nocapture"])
+                .arg("weights_that_are_not_rearranged_take_no_memory_of_their_own")
+                .env(REPACK, repack)
+                .output()
+                .unwrap();
+            let output = String::from_utf8(output.stdout).unwrap();
+            let mut words = output.split_whitespace().skip_while(|it| *it != "own:");
+            words.nth(1).expect("a number").parse::<u64>().unwrap()
+        });
+        let file = fs::metadata(model()).unwrap().len();
+        println!("{with} bytes with a rearranged copy, {without} without, the file has {file}");
+        assert!(with > file / 2);
+        assert!(without < file / 4);
+        return;
+    };
+    let options = LoadOptions {
+        gpu: false,
+        repack: repack == "yes",
+        ..LoadOptions::default()
+    };
+    let before = own_memory();
+    let mut engine = Engine::load(&model(), &options, &AtomicBool::new(false)).unwrap();
+    let answer = generate(&mut engine, PROMPT, &SAMPLING).unwrap();
+    println!("own: {}", own_memory().saturating_sub(before));
+    assert!(answer.text.contains("FT/0118"), "{}", answer.text);
+}
+
+/// Bytes that only this process has, without the pages of files.
+#[cfg(target_vendor = "apple")]
+fn own_memory() -> u64 {
+    // SAFETY: zero is a valid value of every field, and the kernel fills in as much as V4 has.
+    unsafe {
+        let mut info: libc::rusage_info_v4 = std::mem::zeroed();
+        let flavor = libc::RUSAGE_INFO_V4;
+        let done = libc::proc_pid_rusage(libc::getpid(), flavor, (&raw mut info).cast());
+        assert_eq!(done, 0);
+        info.ri_phys_footprint
+    }
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn own_memory() -> u64 {
+    let status = fs::read_to_string("/proc/self/status").unwrap();
+    let line = status.lines().find_map(|it| it.strip_prefix("RssAnon:"));
+    let kilobytes = line.unwrap().trim().trim_end_matches(" kB");
+    kilobytes.parse::<u64>().unwrap() * 1024
+}
+
 fn model() -> PathBuf {
     std::env::var_os("MAIL_LLM_MODEL")
         .expect("MAIL_LLM_MODEL is the path of a GGUF file")

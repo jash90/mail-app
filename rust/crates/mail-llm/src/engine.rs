@@ -11,13 +11,12 @@ use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
-use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
 use mail_kernel::model::Sampling;
 
 use crate::utf8::Utf8Joiner;
-use crate::{LlmError, cpu, logs};
+use crate::{LlmError, cpu, logs, weights};
 
 /// Tokens per decoding step, and with that the longest wait of a cancelled call.
 /// It is also `n_batch`: llama.cpp aborts the process at a larger batch.
@@ -26,9 +25,6 @@ const STEP: u32 = 128;
 /// How far back the repeat penalty looks. Only the answer counts: a penalty on
 /// the prompt would punish copying amounts and dates.
 const PENALTY_WINDOW: i32 = 64;
-
-/// Metal computes wrong numbers in the iOS simulator and reports no error.
-const GPU_WORKS: bool = !cfg!(target_abi = "sim");
 
 /// llama.cpp starts only once in a process, even after it was stopped, and
 /// Android may run the main function of an app again in the same process.
@@ -58,6 +54,10 @@ pub struct LoadOptions {
     pub threads: Option<u32>,
     /// How many tokens the prompt and the answer may have together.
     pub context: u32,
+    /// Keeps a second copy of the weights in the order that the processor reads
+    /// fastest. Without it they stay in the mapped file, and the system can take
+    /// that memory back at any time. A GPU has no use for it.
+    pub repack: bool,
 }
 
 impl Default for LoadOptions {
@@ -66,6 +66,7 @@ impl Default for LoadOptions {
             gpu: true,
             threads: None,
             context: 2048,
+            repack: true,
         }
     }
 }
@@ -113,20 +114,8 @@ impl Engine {
         LazyLock::force(&BACKEND);
         go_on(cancel)?;
 
-        let mut params = LlamaModelParams::default();
-        if !(options.gpu && GPU_WORKS) {
-            // Zero layers alone would leave the GPU in use for large matrices.
-            params = params
-                .with_devices(&BACKEND, &[])
-                .map_err(|error| LlmError::Load(error.to_string()))?
-                .with_n_gpu_layers(0);
-        }
-        let stop: *const AtomicBool = cancel;
-        // SAFETY: llama.cpp calls this only inside `load_from_file`, while `cancel` is borrowed.
-        let params = params.with_progress_callback(move |_| go_on(unsafe { &*stop }).is_ok());
-
         logs::forget_error();
-        let model = LlamaModel::load_from_file(&BACKEND, path, &params);
+        let model = weights::load(&BACKEND, path, options, cancel);
         go_on(cancel)?;
         let threads = options.threads.unwrap_or_else(cpu::threads).max(1);
         Ok(Engine {

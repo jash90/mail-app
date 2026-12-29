@@ -7,6 +7,7 @@ mod engine;
 mod error;
 mod logs;
 mod utf8;
+mod weights;
 
 pub use download::{download, is_installed, model_path, remove};
 pub use engine::{Engine, Generated, LoadOptions};
