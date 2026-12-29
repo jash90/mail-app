@@ -2,6 +2,8 @@
 //! handing its [`Shell`] to a [`MailWindow`]: `main.rs` on the desktop, `ios`,
 //! `browser`, and the crate `mail-android`.
 
+#[cfg(target_os = "macos")]
+mod awake;
 mod clock;
 mod icons;
 mod overlay;

@@ -16,6 +16,8 @@ pub struct MailWindow {
     worker: Option<Box<dyn ModelWorker>>,
     open_url: Box<dyn Fn(&str)>,
     clock: Box<dyn Fn() -> Clock>,
+    #[cfg(target_os = "macos")]
+    awake: crate::awake::Awake,
 }
 
 impl MailWindow {
@@ -47,6 +49,8 @@ impl MailWindow {
             worker: Some(worker),
             open_url: shell.open_url,
             clock,
+            #[cfg(target_os = "macos")]
+            awake: crate::awake::Awake::default(),
         };
         window.run(effects);
         window
@@ -93,7 +97,10 @@ impl eframe::App for MailWindow {
             self.run(effects);
         }
         self.app.tick(&clock);
-        signals::set_is_working(self.is_working());
+        let is_working = self.is_working();
+        signals::set_is_working(is_working);
+        #[cfg(target_os = "macos")]
+        self.awake.follow(is_working);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {

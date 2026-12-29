@@ -24,9 +24,13 @@ fn the_platform_knows_how_long_the_user_waits_for_the_model() {
         window.get_by_label_contains("Pobierz").click();
         window.run();
         assert!(signals::is_working());
+        #[cfg(target_os = "macos")]
+        assert!(keeps_the_mac_awake());
         outside.report(end);
         window.run();
         assert!(!signals::is_working());
+        #[cfg(target_os = "macos")]
+        assert!(!keeps_the_mac_awake());
     }
 
     // One that ends well leads to the summaries. They count in the other tab too
@@ -46,4 +50,13 @@ fn the_platform_knows_how_long_the_user_waits_for_the_model() {
     }
     assert_eq!(answers, 9);
     assert!(!signals::is_working());
+}
+
+/// Without this App Nap stops the work of a window that is covered.
+#[cfg(target_os = "macos")]
+fn keeps_the_mac_awake() -> bool {
+    let mut pmset = std::process::Command::new("pmset");
+    let output = pmset.args(["-g", "assertions"]).output().unwrap();
+    let own = format!("pid {}(", std::process::id());
+    String::from_utf8_lossy(&output.stdout).contains(&own)
 }
