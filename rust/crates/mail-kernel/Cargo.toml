@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 ammonia = "4.2.8"
+# The parser of ammonia, in the same version.
+html5ever = "0.40.1"
 jiff.workspace = true
 regex-lite = "0.1"
 serde.workspace = true

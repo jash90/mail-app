@@ -1,0 +1,26 @@
+{
+"source": "src/shared/services/participantUtils.ts",
+"functions": {
+"getCorrespondent": [
+{"name":"nobody","args":{"participants":[],"userEmail":"me@example.com"},"result":null},
+{"name":"only the user","args":{"participants":[{"name":"Me","email":"me@example.com"}],"userEmail":"me@example.com"},"result":null},
+{"name":"the user first","args":{"participants":[{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"},{"name":null,"email":"bot@example.com"}],"userEmail":"me@example.com"},"result":{"name":"Ola","email":"ola@example.com"}},
+{"name":"someone else first","args":{"participants":[{"name":null,"email":"bot@example.com"},{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"}],"userEmail":"me@example.com"},"result":{"name":null,"email":"bot@example.com"}},
+{"name":"the user in capitals","args":{"participants":[{"name":"Me","email":"ME@Example.com"},{"name":"Ola","email":"ola@example.com"}],"userEmail":"me@example.com"},"result":{"name":"Ola","email":"ola@example.com"}},
+{"name":"empty name","args":{"participants":[{"name":"","email":"x@example.com"}],"userEmail":"me@example.com"},"result":{"name":"","email":"x@example.com"}},
+{"name":"no name and no address","args":{"participants":[{"name":null,"email":""},{"name":"Ola","email":"ola@example.com"}],"userEmail":"me@example.com"},"result":{"name":null,"email":""}},
+{"name":"the user given in capitals","args":{"participants":[{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"}],"userEmail":"ME@EXAMPLE.COM"},"result":{"name":"Ola","email":"ola@example.com"}},
+{"name":"letters beyond ASCII","args":{"participants":[{"name":null,"email":"żółw@example.com"},{"name":null,"email":"bot@example.com"}],"userEmail":"ŻÓŁW@example.com"},"result":{"name":null,"email":"bot@example.com"}},
+{"name":"unknown user","args":{"participants":[{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"}],"userEmail":""},"result":{"name":"Me","email":"me@example.com"}}
+],
+"getSenderDisplayName": [
+{"name":"nobody","args":{"participants":[]},"result":"Unknown"},
+{"name":"only the user","args":{"participants":[{"name":"Me","email":"me@example.com"}]},"result":"Me"},
+{"name":"the user first","args":{"participants":[{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"},{"name":null,"email":"bot@example.com"}]},"result":"Me"},
+{"name":"someone else first","args":{"participants":[{"name":null,"email":"bot@example.com"},{"name":"Me","email":"me@example.com"},{"name":"Ola","email":"ola@example.com"}]},"result":"bot@example.com"},
+{"name":"the user in capitals","args":{"participants":[{"name":"Me","email":"ME@Example.com"},{"name":"Ola","email":"ola@example.com"}]},"result":"Me"},
+{"name":"empty name","args":{"participants":[{"name":"","email":"x@example.com"}]},"result":"x@example.com"},
+{"name":"no name and no address","args":{"participants":[{"name":null,"email":""},{"name":"Ola","email":"ola@example.com"}]},"result":"Unknown"}
+]
+}
+}

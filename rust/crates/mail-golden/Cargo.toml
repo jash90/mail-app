@@ -11,7 +11,9 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
-mail-app-core.workspace = true
 mail-kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+mail-app-core.workspace = true

@@ -23,7 +23,7 @@ fn nothing_that_runs_or_frames_survives() {
         <base href="https://example.com/"><meta http-equiv="refresh" content="0;url=https://example.com">
         <link rel="stylesheet" href="https://example.com/a.css"><svg onload="x()"></svg>
         <a href="javascript:alert(1)">link</a><a href="intent://x">app</a>"#;
-    let clean = sanitize(hostile);
+    let clean = sanitize(hostile).expect("markup");
     for bad in [
         "script",
         "iframe",
@@ -52,7 +52,7 @@ fn the_look_of_a_newsletter_survives() {
     let html = r##"<style>.lead{font-size:22px}</style><table width="600" bgcolor="#ffffff" cellpadding="8" align="center">
         <tr><td class="lead" style="padding:20px" valign="top"><font color="red" face="Arial">Hej</font></td></tr></table>
         <img src="data:image/png;base64,AAAA" width="20" alt="logo"><a href="https://example.com/a?b=1&amp;c=2">Czytaj</a>"##;
-    let clean = sanitize(html);
+    let clean = sanitize(html).expect("markup");
     for good in [
         "<style>.lead{font-size:22px}</style>",
         "width=\"600\"",
@@ -66,6 +66,20 @@ fn the_look_of_a_newsletter_survives() {
     ] {
         assert!(clean.contains(good), "{good} not in {clean}");
     }
+}
+
+#[test]
+fn the_title_of_a_mail_is_not_part_of_its_text() {
+    let html = "<html><head><title>Tytuł</title></head><body><p>Hej</p></body></html>";
+    assert_eq!(sanitize(html).as_deref(), Some("<p>Hej</p>"));
+}
+
+/// `:host { position: fixed !important }` in a mail beats every rule of the
+/// page and would leave its box empty. An element without a box of its own
+/// has no position. Seen in WebKit with `golden/extra/hostile.html`.
+#[test]
+fn a_mail_cannot_take_its_host_out_of_the_box() {
+    assert!(page("<p>Hej</p>").contains(".box>div{display:contents}"));
 }
 
 #[test]

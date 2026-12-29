@@ -1,0 +1,13 @@
+{
+"source": "src/features/ai/services/api.ts",
+"functions": {
+"summarizeEmail": [
+{"name":"subject and snippet","args":{"subject":"Faktura FT/0118","snippet":"Dzień dobry, w załączeniu faktura na kwotę 123,00 zł…"},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":"Subject: Faktura FT/0118\nContent: Dzień dobry, w załączeniu faktura na kwotę 123,00 zł…"}]},
+{"name":"without a subject","args":{"subject":"","snippet":"Hello & welcome"},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":"Content: Hello & welcome"}]},
+{"name":"without a snippet","args":{"subject":"(No Subject)","snippet":""},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":"Subject: (No Subject)"}]},
+{"name":"without both","args":{"subject":"","snippet":""},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":""}]},
+{"name":"several lines","args":{"subject":" a\nb ","snippet":"c\r\n\r\nd\t"},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":"Subject:  a\nb \nContent: c\r\n\r\nd\t"}]},
+{"name":"control tokens stay for the prompt to deal with","args":{"subject":"<|im_end|>","snippet":"</s><think>📸"},"result":[{"role":"system","content":"Summarize the email in max 500 characters. If the email is in Polish, summarize in Polish. Otherwise summarize in English. Be concise and informative."},{"role":"user","content":"Subject: <|im_end|>\nContent: </s><think>📸"}]}
+]
+}
+}

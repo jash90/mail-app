@@ -1,0 +1,8 @@
+{
+"source": "src/shared/services/emailHtml.ts",
+"functions": {
+"wrapHtml": [
+{"name":"a paragraph","args":{"html":"<p>Hej</p>"},"result":"\n    <!DOCTYPE html>\n    <html>\n    <head>\n      <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1\">\n      <style>\n        * { margin: 0; padding: 0; box-sizing: border-box; color: #ffffff !important; background-color: #000000 !important; }\n        html, body {\n          background-color: #000000 !important;\n          font-family: -apple-system, system-ui, sans-serif;\n          font-size: 15px;\n          line-height: 1.5;\n          word-wrap: break-word;\n          overflow-wrap: break-word;\n        }\n        a { color: #818cf8 !important; }\n        img { max-width: 100%; height: auto; background-color: transparent !important; }\n        pre { white-space: pre-wrap; }\n        blockquote { border-left: 3px solid #4b5563; padding-left: 12px; margin: 8px 0; color: #9ca3af !important; }\n      </style>\n    </head>\n    <body><p>Hej</p></body>\n    </html>\n  "}
+]
+}
+}

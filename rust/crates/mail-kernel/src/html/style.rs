@@ -1,12 +1,14 @@
 //! The styles of the page and of a mail in it.
 
 /// Around the mails: spacing and the line below each message, with the sizes
-/// and colours of the current app.
+/// and colours of the current app. The host of a mail makes no box of its own:
+/// a mail may restyle it, and a fixed position would empty the box around it.
 pub const PAGE: &str = "\
 html,body{margin:0;padding:0;background:#000}\
 body{font-family:-apple-system,system-ui,sans-serif;padding:12px 0 24px}\
 .message{padding:16px;margin-bottom:20px}\
 .box{contain:layout paint;overflow:hidden}\
+.box>div{display:contents}\
 .meta{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;line-height:16px;color:#99a1af}\
 .mine .meta{justify-content:flex-end;color:#c6d2ff}\
 .badge{font-size:9px;line-height:13px;font-weight:600;padding:2px 6px;border-radius:4px}\

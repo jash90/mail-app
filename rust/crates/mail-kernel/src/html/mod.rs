@@ -4,7 +4,9 @@
 //! markup is reduced to a list of allowed elements ([`sanitize`]), each message
 //! lives in a shadow tree of its own, so its styles reach nothing else, and the
 //! page forbids scripts, forms and frames. The web view turns scripts off too.
+//! Markup that would blow up is not shown at all, only the text of the mail.
 
+mod measure;
 mod page;
 mod sanitize;
 mod style;

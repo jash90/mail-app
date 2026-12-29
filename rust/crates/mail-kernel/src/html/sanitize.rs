@@ -1,5 +1,6 @@
 //! Reduces the markup of a mail to what may be shown.
 
+use super::measure::is_reasonable;
 use ammonia::Builder;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -43,6 +44,7 @@ static SANITIZER: LazyLock<Builder<'static>> = LazyLock::new(|| {
     // What it can reach is limited by the shadow tree around the mail.
     builder
         .rm_clean_content_tags(["style"])
+        .add_clean_content_tags(["title"])
         .add_tags(EXTRA_ELEMENTS)
         .add_generic_attributes(ATTRIBUTES)
         .url_schemes(HashSet::from(URL_SCHEMES));
@@ -50,7 +52,8 @@ static SANITIZER: LazyLock<Builder<'static>> = LazyLock::new(|| {
 });
 
 /// The markup of a mail without scripts, frames, forms and event handlers. The
-/// result is well formed: it closes every element it opens.
-pub fn sanitize(html: &str) -> String {
-    SANITIZER.clean(html).to_string()
+/// result is well formed: it closes every element it opens. `None` when a small
+/// mail would make a huge page.
+pub fn sanitize(html: &str) -> Option<String> {
+    is_reasonable(html).then(|| SANITIZER.clean(html).to_string())
 }

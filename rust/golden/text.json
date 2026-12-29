@@ -1,0 +1,24 @@
+{
+"source": "src/features/gmail/helpers/text.ts",
+"functions": {
+"cleanHeaderText": [
+{"name":"found","args":{"headers":[{"name":"Subject","value":"Hello World"},{"name":"From","value":"test@example.com"}],"name":"Subject"},"result":"Hello World"},
+{"name":"missing with a fallback","args":{"headers":[{"name":"Subject","value":"Hello World"},{"name":"From","value":"test@example.com"}],"name":"X-Custom","fallback":"default"},"result":"default"},
+{"name":"missing without a fallback","args":{"headers":[{"name":"Subject","value":"Hello World"},{"name":"From","value":"test@example.com"}],"name":"X-Missing"},"result":""},
+{"name":"empty header","args":{"headers":[{"name":"Subject","value":""}],"name":"Subject","fallback":"(No Subject)"},"result":"(No Subject)"},
+{"name":"header of spaces","args":{"headers":[{"name":"Subject","value":" "}],"name":"Subject","fallback":"(No Subject)"},"result":" "},
+{"name":"garbled","args":{"headers":[{"name":"subject","value":"ZaÃ\u0085Â¼Ã\u0083Â³Ã\u0085Â\u0082Ã\u0084Â\u0087 gÃ\u0084Â\u0099Ã\u0085Â\u009blÃ\u0084Â\u0085 jaÃ\u0085ÂºÃ\u0085Â\u0084"}],"name":"Subject"},"result":"Zażółć gęślą jaźń"},
+{"name":"garbled fallback","args":{"headers":[],"name":"Subject","fallback":"Å\u0082"},"result":"ł"},
+{"name":"entities stay","args":{"headers":[{"name":"Subject","value":"Dom &amp; Ogród"}],"name":"Subject"},"result":"Dom &amp; Ogród"}
+],
+"cleanSnippet": [
+{"name":"ampersand","args":{"snippet":"Hello &amp; World"},"result":"Hello & World"},
+{"name":"apostrophe","args":{"snippet":"It&#39;s great"},"result":"It's great"},
+{"name":"plain","args":{"snippet":"No entities"},"result":"No entities"},
+{"name":"empty","args":{"snippet":""},"result":""},
+{"name":"garbled text stays","args":{"snippet":"Å\u0082 &lt;b&gt;"},"result":"Å\u0082 <b>"},
+{"name":"emoji as a surrogate pair","args":{"snippet":"Zdjęcia &#55357;&#56568;"},"result":"Zdjęcia 📸"},
+{"name":"above the last code point","args":{"snippet":"a &#x110000; b"},"throws":"RangeError","difference":"String.fromCodePoint throws, which stops the whole sync; the port shows U+FFFD, as a browser does"}
+]
+}
+}

@@ -54,6 +54,33 @@ pub struct Thread {
     pub updated_at: Timestamp,
 }
 
+/// A mail to send.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ComposeMail {
+    pub from: Option<Participant>,
+    pub to: Vec<Participant>,
+    pub cc: Vec<Participant>,
+    pub bcc: Vec<Participant>,
+    pub subject: String,
+    /// Plain text, sent when there is no `body_html`.
+    pub body: String,
+    pub body_html: Option<String>,
+    /// The `Message-ID` of the mail this one answers.
+    pub in_reply_to: Option<String>,
+    pub attachments: Vec<ComposeAttachment>,
+}
+
+/// A file that goes with a mail to send.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ComposeAttachment {
+    pub filename: String,
+    pub mime_type: String,
+    /// Base64.
+    pub content: String,
+}
+
 /// The headers a reply needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageHeaders {

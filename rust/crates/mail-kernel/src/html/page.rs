@@ -22,7 +22,7 @@ pub enum LinkTarget {
 #[derive(Clone, Copy, Debug)]
 pub struct PageMessage<'a> {
     pub html: &'a str,
-    /// Shown when there is no `html`.
+    /// Shown when there is no `html`, or none that can be shown.
     pub text: &'a str,
     pub is_mine: bool,
     pub is_newsletter: bool,
@@ -77,9 +77,7 @@ fn push_message(page: &mut String, message: &PageMessage<'_>) {
 /// The current app shows a mail without HTML as an empty box; here its text
 /// stands in, with its line breaks.
 fn body_markup(message: &PageMessage<'_>) -> String {
-    if message.html.trim().is_empty() {
-        format!("<pre>{}</pre>", escape(message.text))
-    } else {
-        sanitize(message.html)
-    }
+    let html = Some(message.html).filter(|it| !it.trim().is_empty());
+    html.and_then(sanitize)
+        .unwrap_or_else(|| format!("<pre>{}</pre>", escape(message.text)))
 }
