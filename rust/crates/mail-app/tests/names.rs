@@ -61,7 +61,7 @@ fn the_summary_tab() {
     window.run();
     select_tab(&mut window, "Summary");
     window.run();
-    let card = "Button Qwen 3.5 0.8B (Alibaba), 533 MB";
+    let card = "Button Qwen 3.5 2B (Alibaba), 1.3 GB";
     assert_eq!(
         read(&window),
         [

@@ -15,11 +15,6 @@ const INSTRUCTION: &str = "Summarize the email in max 500 characters. \
 
 /// What `summarizeEmail` of the TypeScript app sends.
 pub fn summary_messages(subject: &str, snippet: &str) -> Vec<ChatMessage> {
-    let lines: Vec<String> = [("Subject", subject), ("Content", snippet)]
-        .iter()
-        .filter(|(_, text)| !text.is_empty())
-        .map(|(label, text)| format!("{label}: {text}"))
-        .collect();
     vec![
         ChatMessage {
             role: Role::System,
@@ -27,9 +22,19 @@ pub fn summary_messages(subject: &str, snippet: &str) -> Vec<ChatMessage> {
         },
         ChatMessage {
             role: Role::User,
-            content: lines.join("\n"),
+            content: mail_as_text(subject, snippet),
         },
     ]
+}
+
+/// What a model gets to see of a mail.
+pub(crate) fn mail_as_text(subject: &str, snippet: &str) -> String {
+    let lines: Vec<String> = [("Subject", subject), ("Content", snippet)]
+        .iter()
+        .filter(|(_, text)| !text.is_empty())
+        .map(|(label, text)| format!("{label}: {text}"))
+        .collect();
+    lines.join("\n")
 }
 
 /// The part of an answer that is worth showing: no thoughts, and whole

@@ -13,7 +13,8 @@ use mail_app_core::{SummaryItem, SummaryState};
 use mail_kernel::chat::{ChatMessage, Role};
 use mail_kernel::dates::{Clock, DateFormat};
 use mail_kernel::model::ModelFile;
-use mail_kernel::summary::{clean_summary, summary_messages};
+use mail_kernel::on_device::on_device_messages;
+use mail_kernel::summary::clean_summary;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -73,7 +74,7 @@ fn start(dir: &Path) -> Box<dyn ModelWorker> {
 }
 
 fn summarize(job: u64, subject: &str, content: &str) -> Effect {
-    let messages = summary_messages(subject, content);
+    let messages = on_device_messages(subject, content);
     Effect::Summarize { job, messages }
 }
 

@@ -9,7 +9,7 @@ use mail_app_core::{Effect, Event, models};
 use support::*;
 
 const HINT: &str = "Dotknij aby pobrać i aktywować. Przytrzymaj aby usunąć.";
-const QUESTION: &str = "Usunąć \"Qwen 3.5 0.8B (Alibaba)\"? Można go pobrać ponownie.";
+const QUESTION: &str = "Usunąć \"Qwen 3.5 2B (Alibaba)\"? Można go pobrać ponownie.";
 
 /// The Summary tab, where the card is.
 fn model_tab(is_installed: bool) -> (Window, Outside) {
@@ -26,7 +26,7 @@ fn model_tab(is_installed: bool) -> (Window, Outside) {
 }
 
 fn card(window: &Window) -> egui_kittest::Node<'_> {
-    window.get_by_label_contains("Qwen 3.5 0.8B (Alibaba), 533 MB")
+    window.get_by_label_contains("Qwen 3.5 2B (Alibaba), 1.3 GB")
 }
 
 fn card_name(window: &Window) -> String {
@@ -44,12 +44,12 @@ fn without_a_model_the_tab_offers_one() {
     window.get_by_label(HINT);
     assert_eq!(
         card_name(&window),
-        "Qwen 3.5 0.8B (Alibaba), 533 MB, Pobierz"
+        "Qwen 3.5 2B (Alibaba), 1.3 GB, Pobierz"
     );
     assert_eq!(card(&window).accesskit_node().role(), Role::Button);
     let zinc_500 = Color32::from_rgb(0x71, 0x71, 0x7b);
     assert_eq!(color_of(&window, "Pobierz"), zinc_500);
-    assert_eq!(color_of(&window, "Qwen 3.5 0.8B (Alibaba)"), Color32::WHITE);
+    assert_eq!(color_of(&window, "Qwen 3.5 2B (Alibaba)"), Color32::WHITE);
     assert!(window.query_by_label("Refresh").is_none());
     assert!(window.query_by_label("Anuluj").is_none());
 }
@@ -88,7 +88,7 @@ fn a_tap_downloads_and_shows_how_far_it_is() {
     assert!(card_name(&window).ends_with(", ● Aktywny"));
     let blue_400 = Color32::from_rgb(0x51, 0xa2, 0xff);
     assert_eq!(color_of(&window, "● Aktywny"), blue_400);
-    assert_eq!(color_of(&window, "Qwen 3.5 0.8B (Alibaba)"), blue_400);
+    assert_eq!(color_of(&window, "Qwen 3.5 2B (Alibaba)"), blue_400);
     window.get_by_label("Refresh");
     window.get_by_label("No unread emails to summarize");
 }

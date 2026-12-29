@@ -121,7 +121,7 @@ fn every_control_of_the_summary_tab_can_be_reached() {
     window.run_steps(3);
     outside.take_effects();
     let names = walk(&mut window);
-    let model = "Qwen 3.5 0.8B (Alibaba), 533 MB, ● Aktywny";
+    let model = "Qwen 3.5 2B (Alibaba), 1.3 GB, ● Aktywny";
     assert_eq!(names, ["Inbox", "Summary", "Refresh", "Retry", model]);
 }
 

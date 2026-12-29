@@ -3,8 +3,8 @@
 use mail_kernel::chat::ChatFormat;
 use mail_kernel::model::{ModelFile, Sampling};
 
-/// The one the app offers.
-pub const DEFAULT_MODEL: ModelFile = QWEN35_08B;
+/// The one the app offers. The others lost against it: `docs/models.md`.
+pub const DEFAULT_MODEL: ModelFile = QWEN35_2B;
 
 pub const ALL: [ModelFile; 4] = [QWEN35_08B, LFM3_17B, QWEN35_2B, BIELIK_15B];
 

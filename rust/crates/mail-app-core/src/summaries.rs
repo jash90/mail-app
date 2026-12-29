@@ -4,8 +4,9 @@ use crate::Effect;
 use crate::inbox::Inbox;
 use crate::models::EMPTY_ANSWER;
 use jiff::{SignedDuration, Timestamp};
+use mail_kernel::on_device::on_device_messages;
 use mail_kernel::participants::sender_display_name;
-use mail_kernel::summary::{clean_summary, summary_messages};
+use mail_kernel::summary::clean_summary;
 use mail_kernel::types::Thread;
 use std::collections::HashMap;
 
@@ -193,7 +194,7 @@ impl Summaries {
             let held_model = std::mem::take(&mut self.holds_model);
             return held_model.then_some(Effect::ReleaseModel);
         };
-        let messages = summary_messages(&item.subject, &item.snippet);
+        let messages = on_device_messages(&item.subject, &item.snippet);
         let thread_id = item.thread_id.clone();
         let number = item.number;
         if let Phase::Summarizing { total, .. } = self.phase {

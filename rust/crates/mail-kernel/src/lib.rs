@@ -16,6 +16,7 @@ pub mod mail_day;
 pub mod mail_rows;
 pub mod mime;
 pub mod model;
+pub mod on_device;
 pub mod participants;
 pub mod summary;
 pub mod text;

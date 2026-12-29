@@ -250,9 +250,9 @@ fn events_that_do_not_fit_change_nothing() {
 fn the_card_names_the_model() {
     let app = app(Vec::new());
     assert_eq!(app.model().file(), &models::DEFAULT_MODEL);
-    assert_eq!(app.model().size(), "533 MB");
+    assert_eq!(app.model().size(), "1.3 GB");
     assert_eq!(
         app.model().delete_question(),
-        "Usunąć \"Qwen 3.5 0.8B (Alibaba)\"? Można go pobrać ponownie."
+        "Usunąć \"Qwen 3.5 2B (Alibaba)\"? Można go pobrać ponownie."
     );
 }

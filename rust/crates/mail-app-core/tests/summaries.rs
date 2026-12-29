@@ -3,7 +3,8 @@
 mod support;
 
 use mail_app_core::{Effect, Event, Intent, Phase, SummaryState, Tab};
-use mail_kernel::summary::{SUMMARY_LIMIT, summary_messages};
+use mail_kernel::on_device::on_device_messages;
+use mail_kernel::summary::SUMMARY_LIMIT;
 use mail_kernel::types::{Participant, Thread};
 use support::*;
 
@@ -17,7 +18,7 @@ fn the_run_starts_when_the_tab_is_first_opened() {
     assert!(shown(&app).is_empty());
 
     let effects = app.handle(OPEN, &clock());
-    let messages = summary_messages("Subject of m1", "Snippet of m1");
+    let messages = on_device_messages("Subject of m1", "Snippet of m1");
     assert_eq!(effects, [Effect::Summarize { job: 1, messages }]);
     assert_eq!(
         app.summaries().phase(),
@@ -197,7 +198,7 @@ fn results_are_kept_for_a_day() {
     // Only what failed is asked again
     let almost = later(&clock(), 24 * 60 - 1);
     let effects = app.handle(Intent::RestartSummaries, &almost);
-    let messages = summary_messages("Subject of m2", "Snippet of m2");
+    let messages = on_device_messages("Subject of m2", "Snippet of m2");
     assert_eq!(effects, [Effect::Summarize { job: 3, messages }]);
     assert_eq!(shown(&app), ["m1: One.", "m2 …"]);
     assert_eq!(app.summaries().banner(), Some("Summarizing 2 of 2…"));
