@@ -48,6 +48,26 @@ fn a_mail_opened_with_enter_gets_the_keyboard_and_escape_goes_back_to_its_line()
     }
 }
 
+/// On Windows the page is a window of its own, and that of egui loses the
+/// keyboard to it.
+#[test]
+fn a_page_keeps_the_keyboard_that_the_window_lost_to_it() {
+    let (mut window, outside) = setup(DESKTOP).open();
+    open_with_enter(&mut window);
+    assert_eq!(outside.take_calls().last(), Some(&Call::Focus));
+    let marks = accents(&window);
+    // The second time the user comes back from another program
+    for is_focused in [false, true] {
+        window.input_mut().focused = is_focused;
+        window.event(egui::Event::WindowFocused(is_focused));
+        window.run();
+        assert_eq!(outside.take_calls(), [], "{is_focused}");
+        assert_eq!(accents(&window), marks);
+    }
+    key(&mut window, Key::ArrowDown);
+    assert_eq!(outside.take_calls(), [Call::Focus]);
+}
+
 /// The rectangles in the colour of the ring.
 fn accents(window: &Window) -> Vec<Rect> {
     let shapes = window.output().shapes.iter();
