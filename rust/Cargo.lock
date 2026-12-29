@@ -2592,6 +2592,7 @@ dependencies = [
  "image",
  "jiff",
  "js-sys",
+ "libc",
  "log",
  "mail-app-core",
  "mail-kernel",
