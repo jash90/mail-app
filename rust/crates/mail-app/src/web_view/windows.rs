@@ -18,7 +18,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2AcceleratorKeyPressedEventHandler,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, MoveFocusRequestedEventHandler, ProcessFailedEventHandler,
+    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, MoveFocusRequestedEventHandler,
+    ProcessFailedEventHandler,
 };
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -113,7 +114,7 @@ impl Pages {
 
 /// Listens to what wry does not pass on.
 pub fn attach(view: &wry::WebView, reports: &Rc<Reports>) -> wry::Result<()> {
-    let (lost, left) = (Rc::clone(reports), Rc::clone(reports));
+    let (lost, left, entered) = (Rc::clone(reports), Rc::clone(reports), Rc::clone(reports));
     let process_failed = ProcessFailedEventHandler::create(Box::new(move |_, event| {
         let Some(event) = event else { return Ok(()) };
         let mut kind = Default::default();
@@ -144,12 +145,17 @@ pub fn attach(view: &wry::WebView, reports: &Rc<Reports>) -> wry::Result<()> {
         });
         Ok(())
     }));
+    let got_focus = FocusChangedEventHandler::create(Box::new(move |_, _| {
+        entered.get_focus();
+        Ok(())
+    }));
     // SAFETY: the pointers are valid for the calls. The tokens would only serve
     // to remove the handlers.
     unsafe {
         view.webview().add_ProcessFailed(&process_failed, &mut 0)?;
         view.controller()
             .add_MoveFocusRequested(&tabbed_out, &mut 0)?;
+        view.controller().add_GotFocus(&got_focus, &mut 0)?;
         view.controller()
             .add_AcceleratorKeyPressed(&key_pressed(view, reports)?, &mut 0)?;
     }

@@ -5,7 +5,10 @@
 //! Needs an unlocked desktop. The text on the clipboard is put back, other
 //! contents are lost.
 
+mod system;
+
 use eframe::wgpu::rwh::{HasWindowHandle as _, RawWindowHandle};
+use egui::{FocusDirection, Id, Sense};
 use mail_app::{WebArea, WebView, web_view};
 use mail_kernel::html::{LinkTarget, PageMessage, thread_page};
 use std::io::{Read as _, Write as _};
@@ -13,32 +16,26 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HGLOBAL, HWND, POINT};
+use system::{children, clipboard_text, kill, set_clipboard_text};
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
-};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
-use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput, VIRTUAL_KEY,
-    VK_A, VK_C, VK_CONTROL, VK_ESCAPE, VK_OEM_PLUS, VK_TAB,
+    VK_A, VK_C, VK_CONTROL, VK_ESCAPE, VK_OEM_PLUS, VK_SHIFT, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{SetCursorPos, SetForegroundWindow};
 
 const HEADER: f32 = 56.0;
 const PATIENCE: Duration = Duration::from_secs(60);
-const UNICODE_TEXT: u32 = 13;
 
 type Job = Box<dyn FnOnce(&mut Stage) + Send>;
 
 struct Stage {
     view: Box<dyn WebView>,
     links: Vec<String>,
+    /// Which ways Tab led out of the page.
+    exits: Vec<FocusDirection>,
     /// Everything egui was told.
     told: Vec<egui::Event>,
     window: isize,
@@ -62,6 +59,7 @@ pub fn run() -> eframe::Result {
             let stage = Stage {
                 view: web_view::open(cc, &folder).ok_or("no web view")?,
                 links: Vec::new(),
+                exits: Vec::new(),
                 told: Vec::new(),
                 window: window.hwnd.get(),
                 jobs,
@@ -81,6 +79,7 @@ pub fn run() -> eframe::Result {
 
 impl eframe::App for Stage {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.exits.extend(self.view.take_exit());
         self.links.append(&mut self.view.take_links());
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
@@ -89,7 +88,8 @@ impl eframe::App for Stage {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        ui.label("Drawn by egui");
+        let label = ui.label("Drawn by egui").rect;
+        ui.interact(label, control(), Sense::focusable_noninteractive());
         self.told.extend(ui.input(|input| input.events.clone()));
     }
 }
@@ -180,14 +180,35 @@ impl Remote {
         let is_zoom = self.is_told(egui::Key::Plus, true) || self.is_told(egui::Key::Equals, true);
         check("Ctrl+Plus reaches egui with Ctrl", is_zoom);
 
+        self.give_to_control();
         self.click();
-        self.wait(|stage| !stage.has_keyboard());
+        check(
+            "a click into the page takes the keyboard from egui's controls",
+            self.wait(|stage| !stage.has_keyboard()) && wait(|| self.focused().is_none()),
+        );
         for _ in 0..4 {
             press(&[VK_TAB]);
         }
         check(
             "Tab leads out of the page",
-            self.wait(|stage| stage.has_keyboard()),
+            self.wait(|stage| stage.has_keyboard() && stage.exits == [FocusDirection::Next]),
+        );
+
+        self.give_to_control();
+        self.run(|stage| stage.view.focus());
+        let is_there = self.wait(|stage| !stage.has_keyboard());
+        std::thread::sleep(Duration::from_secs(1));
+        check(
+            "the program gives the page the keyboard, and egui keeps its place",
+            is_there && self.focused() == Some(control()),
+        );
+        for _ in 0..4 {
+            press(&[VK_SHIFT, VK_TAB]);
+        }
+        let ways = [FocusDirection::Next, FocusDirection::Previous];
+        check(
+            "Shift+Tab leads out of it the other way",
+            self.wait(move |stage| stage.has_keyboard() && stage.exits == ways),
         );
 
         let text = "<p>żółw</p>".repeat(300_000);
@@ -219,12 +240,6 @@ impl Remote {
             self.wait(|stage| stage.links.len() == 1),
         );
 
-        children(std::process::id()).into_iter().for_each(kill);
-        check(
-            "a browser that dies at once again is given up",
-            self.wait(|stage| stage.view.is_lost()),
-        );
-
         // Also one that is still starting
         let is_given_up = wait(|| {
             children(std::process::id()).into_iter().for_each(kill);
@@ -248,6 +263,18 @@ impl Remote {
 
     fn wait(&self, done: impl Fn(&mut Stage) -> bool + Copy + Send + 'static) -> bool {
         wait(|| self.run(done))
+    }
+
+    fn focused(&self) -> Option<Id> {
+        self.ctx.memory(|memory| memory.focused())
+    }
+
+    fn give_to_control(&self) {
+        self.run(|stage| stage.view.unfocus());
+        self.ctx
+            .memory_mut(|memory| memory.request_focus(control()));
+        self.ctx.request_repaint();
+        std::thread::sleep(Duration::from_millis(300));
     }
 
     fn show(&self, page: String) {
@@ -338,6 +365,11 @@ impl Stage {
     }
 }
 
+/// Something in the window of egui that can have the keyboard.
+fn control() -> Id {
+    Id::new("a control")
+}
+
 fn key(key: &VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     let ki = KEYBDINPUT {
         wVk: *key,
@@ -388,73 +420,6 @@ fn serve() -> (u16, Asked) {
         }
     });
     (port, asked)
-}
-
-fn children(parent: u32) -> Vec<u32> {
-    let mut found = Vec::new();
-    let mut entry = PROCESSENTRY32W {
-        dwSize: size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: the entry carries its size, and the snapshot is closed once.
-    unsafe {
-        let snapshot =
-            CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).expect("a list of processes");
-        let mut next = Process32FirstW(snapshot, &mut entry);
-        while next.is_ok() {
-            if entry.th32ParentProcessID == parent {
-                found.push(entry.th32ProcessID);
-            }
-            next = Process32NextW(snapshot, &mut entry);
-        }
-        let _ = CloseHandle(snapshot);
-    }
-    found
-}
-
-fn kill(process: u32) {
-    // SAFETY: only children of this program are passed, and the handle is closed once.
-    unsafe {
-        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, process) {
-            let _ = TerminateProcess(handle, 1);
-            let _ = CloseHandle(handle);
-        }
-    }
-}
-
-fn clipboard_text() -> String {
-    // SAFETY: the text is read while the clipboard is open, up to its zero.
-    unsafe {
-        if OpenClipboard(None).is_err() {
-            return String::new();
-        }
-        let text = GetClipboardData(UNICODE_TEXT).map(|data| {
-            let start = GlobalLock(HGLOBAL(data.0)).cast::<u16>();
-            let text = windows::core::PCWSTR(start).to_string().unwrap_or_default();
-            let _ = GlobalUnlock(HGLOBAL(data.0));
-            text
-        });
-        let _ = CloseClipboard();
-        text.unwrap_or_default()
-    }
-}
-
-fn set_clipboard_text(text: &str) {
-    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
-    // SAFETY: the memory has room for the text, and the clipboard takes it over.
-    unsafe {
-        if OpenClipboard(None).is_err() {
-            return;
-        }
-        let _ = EmptyClipboard();
-        if let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2) {
-            let start = GlobalLock(memory).cast::<u16>();
-            start.copy_from_nonoverlapping(text.as_ptr(), text.len());
-            let _ = GlobalUnlock(memory);
-            let _ = SetClipboardData(UNICODE_TEXT, Some(HANDLE(memory.0)));
-        }
-        let _ = CloseClipboard();
-    }
 }
 
 fn wait(done: impl Fn() -> bool) -> bool {

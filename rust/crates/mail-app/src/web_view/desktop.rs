@@ -30,6 +30,9 @@ pub struct Reports {
     /// The last key for a page that did not have the keyboard.
     #[cfg(target_os = "macos")]
     pub missed_key: Cell<Option<platform::KeyPress>>,
+    /// The page is about to get the keyboard from us, not by a click.
+    #[cfg(target_os = "windows")]
+    focus_given: Cell<bool>,
     #[cfg(target_os = "windows")]
     view_lost: Cell<bool>,
     /// The user went on with a key that the page has no use for.
@@ -74,7 +77,6 @@ impl Reports {
 
     /// A click gave the page the keyboard. egui does not see it, and one of its
     /// controls would go on to look as if it had it.
-    #[cfg(target_os = "macos")]
     pub fn walk_in(&self) {
         self.ctx.memory_mut(|memory| {
             if let Some(control) = memory.focused() {
@@ -89,6 +91,14 @@ impl Reports {
     pub fn hand_on_key(&self) {
         self.key_handed_on.set(true);
         self.ctx.request_repaint();
+    }
+
+    /// WebView2 does not say what gave the page the keyboard.
+    #[cfg(target_os = "windows")]
+    pub fn get_focus(&self) {
+        if !self.focus_given.take() {
+            self.walk_in();
+        }
     }
 
     #[cfg(target_os = "windows")]
@@ -147,6 +157,8 @@ impl Desktop {
             key_handed_on: Cell::new(false),
             #[cfg(target_os = "macos")]
             missed_key: Cell::new(None),
+            #[cfg(target_os = "windows")]
+            focus_given: Cell::new(false),
             #[cfg(target_os = "windows")]
             view_lost: Cell::new(false),
             #[cfg(target_os = "windows")]
@@ -290,6 +302,8 @@ impl WebView for Desktop {
     }
 
     fn focus(&mut self) {
+        #[cfg(target_os = "windows")]
+        self.reports.focus_given.set(true);
         report(self.view.focus());
     }
 
