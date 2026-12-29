@@ -30,6 +30,17 @@ impl Diary {
         }
     }
 
+    /// Fails without a file, like mail-llm.
+    pub fn load_file(self) -> Load {
+        let mut load = self.load();
+        Box::new(move |path, cancel| {
+            if !path.is_file() {
+                return Err(LlmError::Load("no file".into()));
+            }
+            load(path, cancel)
+        })
+    }
+
     /// Loads a model that writes into this diary, whether there is a file or not.
     pub fn load(self) -> Load {
         Box::new(move |path, _| {

@@ -99,9 +99,11 @@ impl Summaries {
     }
 
     /// As if there had been no run. What was written is kept.
-    pub(crate) fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) -> Vec<Effect> {
+        let stopped = self.job.take().map(stop);
         self.items.clear();
         self.enter(Phase::Idle);
+        stopped.into_iter().chain(self.release()).collect()
     }
 
     pub(crate) fn start(&mut self, inbox: &Inbox, now: Timestamp) -> Vec<Effect> {
@@ -191,8 +193,7 @@ impl Summaries {
             return None;
         }
         let Some(item) = self.next() else {
-            let held_model = std::mem::take(&mut self.holds_model);
-            return held_model.then_some(Effect::ReleaseModel);
+            return self.release();
         };
         let messages = on_device_messages(&item.subject, &item.snippet);
         let thread_id = item.thread_id.clone();
@@ -208,6 +209,11 @@ impl Summaries {
             thread_id,
         });
         Some(Effect::Summarize { job, messages })
+    }
+
+    fn release(&mut self) -> Option<Effect> {
+        let held_model = std::mem::take(&mut self.holds_model);
+        held_model.then_some(Effect::ReleaseModel)
     }
 
     fn next(&self) -> Option<&SummaryItem> {

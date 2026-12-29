@@ -19,10 +19,14 @@ fn progress(done: u64) -> Event {
     Event::DownloadProgress { done, total: TOTAL }
 }
 
+fn checked(installed: bool) -> Event {
+    Event::ModelChecked { installed }
+}
+
 /// An app without a model, with one unread mail.
 fn without_model() -> App {
     let mut app = app(unread(1));
-    assert_eq!(send(&mut app, Event::ModelChecked { installed: false }), []);
+    assert_eq!(send(&mut app, checked(false)), []);
     app
 }
 
@@ -220,6 +224,100 @@ fn after_deleting_the_tab_waits_for_a_model_again() {
     assert_eq!(shown(&app), ["m1: One.", "m2 …"]);
 }
 
+/// Another copy of the app or the user himself may delete the file. The runtime
+/// finds out when it needs the model.
+#[test]
+fn a_model_that_is_gone_ends_the_run_and_is_offered_again() {
+    let (mut app, first) = running(unread(3));
+    let second = job_in(&finish(&mut app, first, "One."));
+
+    let stopped = Effect::StopSummary { job: second };
+    let effects = send(&mut app, checked(false));
+    assert_eq!(effects, [stopped, Effect::ReleaseModel]);
+    assert_eq!(app.model().state(), &ModelState::Missing);
+    assert_eq!(app.model().status(), "Pobierz");
+    assert!(app.model().can_download() && !app.can_delete_model());
+    assert_eq!(app.summaries().phase(), Phase::Idle);
+    assert_eq!(app.summaries().banner(), None);
+    assert!(shown(&app).is_empty());
+
+    // The job had failed for the same reason
+    assert_eq!(fail(&mut app, second, "No file"), []);
+    assert_eq!(want(&mut app, Intent::RestartSummaries), []);
+    assert!(shown(&app).is_empty());
+
+    let effects = want(&mut app, Intent::DownloadModel);
+    assert_eq!(effects, [Effect::DownloadModel]);
+    let third = job_in(&send(&mut app, Event::DownloadFinished(Ok(()))));
+    assert!(third > second);
+    assert_eq!(shown(&app), ["m1: One.", "m2 …", "m3 …"]);
+}
+
+#[test]
+fn a_model_that_is_gone_ends_a_retry_as_well() {
+    let (mut app, first) = running(unread(1));
+    fail(&mut app, first, "No luck");
+    let retry = job_in(&want(&mut app, Intent::RetrySummary("acc_m1".into())));
+    let stopped = Effect::StopSummary { job: retry };
+    let effects = send(&mut app, checked(false));
+    assert_eq!(effects, [stopped, Effect::ReleaseModel]);
+    assert!(shown(&app).is_empty());
+}
+
+#[test]
+fn after_a_delete_the_card_shows_what_became_of_the_file() {
+    let deleting = || {
+        let (mut app, first) = running(unread(1));
+        finish(&mut app, first, "One.");
+        assert_eq!(want(&mut app, Intent::DeleteModel), [Effect::DeleteModel]);
+        app
+    };
+    let mut app = deleting();
+    assert_eq!(send(&mut app, checked(false)), []);
+    assert_eq!(app.model().state(), &ModelState::Missing);
+    assert!(shown(&app).is_empty());
+
+    // The system did not let it go
+    let mut app = deleting();
+    assert_eq!(send(&mut app, checked(true)), []);
+    assert_eq!(app.model().state(), &ModelState::Installed);
+    assert_eq!(app.model().status(), "● Aktywny");
+    assert!(!app.model().can_download() && app.can_delete_model());
+    assert_eq!(shown(&app), ["m1: One."]);
+}
+
+/// The user was faster, and the download finds out for itself.
+#[test]
+fn a_download_does_not_care_about_an_older_check() {
+    for installed in [false, true] {
+        let mut app = downloading();
+        send(&mut app, progress(1000));
+        assert_eq!(send(&mut app, checked(installed)), []);
+        let state = ModelState::Downloading {
+            done: 1000,
+            total: TOTAL,
+        };
+        assert_eq!(app.model().state(), &state);
+    }
+}
+
+#[test]
+fn a_check_after_a_failed_download_keeps_the_reason() {
+    let failed = || {
+        let mut app = downloading();
+        send(&mut app, Event::DownloadFinished(Err("No network".into())));
+        app
+    };
+    let mut app = failed();
+    send(&mut app, checked(false));
+    let reason = ModelState::Failed("No network".into());
+    assert_eq!(app.model().state(), &reason);
+
+    let mut app = failed();
+    send(&mut app, checked(true));
+    assert_eq!(app.model().state(), &ModelState::Installed);
+}
+
 #[test]
 fn events_that_do_not_fit_change_nothing() {
     let mut app = without_model();
@@ -228,22 +326,15 @@ fn events_that_do_not_fit_change_nothing() {
         Event::DownloadFinished(Ok(())),
         Event::DownloadFinished(Err("Late".into())),
         Event::DownloadCancelled,
-        Event::ModelChecked { installed: true },
     ] {
         assert_eq!(send(&mut app, event), []);
         assert_eq!(app.model().state(), &ModelState::Missing);
     }
 
-    let mut app = downloading();
-    send(&mut app, progress(1000));
-    send(&mut app, Event::ModelChecked { installed: false });
-    assert_eq!(
-        app.model().state(),
-        &ModelState::Downloading {
-            done: 1000,
-            total: TOTAL
-        }
-    );
+    let (mut app, _) = running(unread(2));
+    assert_eq!(send(&mut app, checked(true)), []);
+    assert_eq!(app.model().state(), &ModelState::Installed);
+    assert_eq!(shown(&app), ["m1 …", "m2 …"]);
 }
 
 #[test]

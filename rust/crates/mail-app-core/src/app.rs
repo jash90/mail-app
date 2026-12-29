@@ -96,7 +96,7 @@ impl App {
         match intent {
             Intent::SelectTab(tab) => {
                 self.tab = tab;
-                self.begin_first_run(clock)
+                self.follow_model(clock)
             }
             Intent::ToggleBundle(key) => {
                 self.inbox.toggle_bundle(key, clock);
@@ -115,8 +115,9 @@ impl App {
             Intent::DownloadModel => Vec::from_iter(self.model.start_download()),
             Intent::CancelDownload => Vec::from_iter(self.model.cancel_download()),
             Intent::DeleteModel if self.can_delete_model() => {
-                self.summaries.reset();
-                vec![self.model.delete()]
+                let mut effects = self.summaries.reset();
+                effects.push(self.model.delete());
+                effects
             }
             Intent::RestartSummaries | Intent::DeleteModel => Vec::new(),
         }
@@ -127,7 +128,7 @@ impl App {
         match event {
             Event::ModelChecked { installed } => {
                 self.model.check_ended(installed);
-                self.begin_first_run(clock)
+                self.follow_model(clock)
             }
             Event::DownloadProgress { done, total } => {
                 self.model.download_goes_on(done, total);
@@ -135,7 +136,7 @@ impl App {
             }
             Event::DownloadFinished(result) => {
                 self.model.download_ended(Some(result));
-                self.begin_first_run(clock)
+                self.follow_model(clock)
             }
             Event::DownloadCancelled => {
                 self.model.download_ended(None);
@@ -149,21 +150,24 @@ impl App {
     }
 
     /// Starts the run once the Summary tab was opened and the model is there,
-    /// whichever comes last.
-    fn begin_first_run(&mut self, clock: &Clock) -> Vec<Effect> {
+    /// whichever comes last. Without a model there is no run.
+    fn follow_model(&mut self, clock: &Clock) -> Vec<Effect> {
         let is_wanted = match self.summaries.phase() {
             Phase::Idle => self.tab == Tab::Summary,
             Phase::Selecting => true,
             Phase::Summarizing { .. } | Phase::Done => false,
         };
-        if is_wanted {
-            match self.model.state() {
-                ModelState::Installed => return self.summaries.start(&self.inbox, clock.now),
-                ModelState::Checking => self.summaries.wait_for_model(),
-                _ => self.summaries.reset(),
+        match self.model.state() {
+            ModelState::Installed if is_wanted => self.summaries.start(&self.inbox, clock.now),
+            ModelState::Checking if is_wanted => {
+                self.summaries.wait_for_model();
+                Vec::new()
+            }
+            ModelState::Installed | ModelState::Checking => Vec::new(),
+            ModelState::Missing | ModelState::Downloading { .. } | ModelState::Failed(_) => {
+                self.summaries.reset()
             }
         }
-        Vec::new()
     }
 
     fn open_thread(&mut self, id: String, clock: &Clock) -> Vec<Effect> {

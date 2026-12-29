@@ -20,9 +20,9 @@ pub struct Task {
 
 impl Task {
     /// The answer after something that should never happen. Without one the app
-    /// would wait for ever.
+    /// would wait for ever. It has its own words for an error without a text.
     pub fn failed(&self) -> Option<Event> {
-        let message = "Błąd wewnętrzny. Spróbuj ponownie.".to_owned();
+        let message = String::new();
         match self.effect {
             Effect::CheckModel => Some(Event::ModelChecked { installed: false }),
             Effect::DownloadModel => Some(Event::DownloadFinished(Err(message))),
@@ -86,14 +86,15 @@ impl Runner {
 
     fn perform(&mut self, task: &Task) -> Option<Event> {
         if task.cancel.load(Ordering::Relaxed) {
-            let is_download = task.effect == Effect::DownloadModel;
-            return is_download.then_some(Event::DownloadCancelled);
+            return match task.effect {
+                // The delete before it has failed.
+                Effect::DownloadModel if self.has_file() => Some(Event::DownloadFinished(Ok(()))),
+                Effect::DownloadModel => Some(Event::DownloadCancelled),
+                _ => None,
+            };
         }
         match &task.effect {
-            Effect::CheckModel => {
-                let installed = is_installed(&self.dir, &self.model);
-                Some(Event::ModelChecked { installed })
-            }
+            Effect::CheckModel => Some(self.checked()),
             Effect::DownloadModel => Some(self.download(&task.cancel)),
             Effect::Summarize { job, messages } => self.summarize(*job, messages, &task.cancel),
             Effect::ReleaseModel => {
@@ -104,13 +105,22 @@ impl Runner {
                 // Windows does not delete a file that is in use.
                 self.engine = None;
                 if let Err(error) = remove(&self.dir, &self.model) {
-                    log::error!("the model is still there: {error:?}");
+                    log::error!("the model was not deleted: {error:?}");
                 }
-                None
+                Some(self.checked())
             }
             // These never come here.
             Effect::CancelDownload | Effect::StopSummary { .. } | Effect::OpenUrl(_) => None,
         }
+    }
+
+    fn has_file(&self) -> bool {
+        is_installed(&self.dir, &self.model)
+    }
+
+    fn checked(&self) -> Event {
+        let installed = self.has_file();
+        Event::ModelChecked { installed }
     }
 
     fn download(&self, cancel: &AtomicBool) -> Event {
@@ -144,16 +154,27 @@ impl Runner {
         messages: &[ChatMessage],
         cancel: &AtomicBool,
     ) -> Result<Generated, LlmError> {
-        let engine = match &mut self.engine {
-            Some(engine) => engine,
-            none => none.insert((self.load)(&model_path(&self.dir, &self.model), cancel)?),
-        };
         let prompt = render_prompt(messages, &self.model.format);
         let sampling = Sampling {
             // With the same seed a retry would end in the same empty answer.
             seed: self.model.sampling.seed.wrapping_add(job as u32),
             ..self.model.sampling
         };
-        engine.write(&prompt, &sampling, cancel)
+        self.engine(cancel)?.write(&prompt, &sampling, cancel)
+    }
+
+    /// Loads the model if it is not in memory.
+    fn engine(&mut self, cancel: &AtomicBool) -> Result<&mut dyn Writer, LlmError> {
+        if self.engine.is_none() {
+            let path = model_path(&self.dir, &self.model);
+            let loaded = (self.load)(&path, cancel);
+            // Another copy of the app or the user may have deleted it. An app
+            // that knows offers it again.
+            if loaded.is_err() && !self.has_file() {
+                self.outbox.send(self.checked());
+            }
+            self.engine = Some(loaded?);
+        }
+        Ok(self.engine.as_deref_mut().expect("it was loaded"))
     }
 }

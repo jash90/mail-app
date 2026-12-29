@@ -99,14 +99,17 @@ impl LocalModel {
         }
     }
 
+    /// The file was looked at, because somebody asked or because something went
+    /// wrong with it.
     pub(crate) fn check_ended(&mut self, is_installed: bool) {
-        if self.state == ModelState::Checking {
-            self.state = if is_installed {
-                ModelState::Installed
-            } else {
-                ModelState::Missing
-            };
-        }
+        self.state = match self.state {
+            // It is older than the download, which finds out for itself
+            ModelState::Downloading { .. } => return,
+            _ if is_installed => ModelState::Installed,
+            // It says why the model is not there
+            ModelState::Failed(_) => return,
+            _ => ModelState::Missing,
+        };
     }
 
     pub(crate) fn start_download(&mut self) -> Option<Effect> {

@@ -31,6 +31,8 @@ pub enum Intent {
 /// What the runtime reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// What is on the disk now. Also comes without a question, before the error
+    /// of a job that has found no model.
     ModelChecked {
         installed: bool,
     },
@@ -60,6 +62,7 @@ pub enum Effect {
     /// Ends with [`Event::DownloadFinished`] or [`Event::DownloadCancelled`].
     DownloadModel,
     CancelDownload,
+    /// Answered with [`Event::ModelChecked`], because it can fail.
     DeleteModel,
     /// Loads the model if it is not in memory and answers with
     /// [`Event::SummaryFinished`].

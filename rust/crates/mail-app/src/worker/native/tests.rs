@@ -1,8 +1,10 @@
 //! The worker against a web server on this machine and a model that only
 //! pretends. The tests with a real model are in `tests/real_model.rs`.
 
+mod disk;
 mod ending;
 mod fake;
+mod memory;
 #[allow(dead_code, reason = "mail-llm's own tests need the rest")]
 #[path = "../../../../mail-llm/src/download/tests/server.rs"]
 mod server;
@@ -65,6 +67,8 @@ impl Drop for Folder {
     }
 }
 
+const NO_SERVER: &str = "http://127.0.0.1:1/model.gguf";
+
 fn start(folder: &Folder, model: ModelFile, diary: &Diary) -> NativeWorker {
     let ctx = egui::Context::default();
     NativeWorker::with_engine(&folder.0, model, &ctx, diary.clone().load())
@@ -72,7 +76,7 @@ fn start(folder: &Folder, model: ModelFile, diary: &Diary) -> NativeWorker {
 
 /// For tests that download nothing.
 fn start_offline(folder: &Folder, diary: &Diary) -> NativeWorker {
-    start(folder, model("http://127.0.0.1:1/model.gguf"), diary)
+    start(folder, model(NO_SERVER), diary)
 }
 
 fn summarize(job: u64, text: &str) -> Effect {
@@ -120,13 +124,19 @@ fn in_words(events: &[Event]) -> Vec<String> {
 }
 
 /// What comes of the work given so far. The thread does one thing after the
-/// other, so nothing is missing once it has answered a check.
+/// other and drops a task when it is done. This one was called off, so nothing
+/// comes of it.
 fn answers(worker: &mut NativeWorker) -> Vec<String> {
-    worker.run(Effect::CheckModel);
-    let is_check = |it: &Event| matches!(it, Event::ModelChecked { .. });
-    let mut words = in_words(&events_until(worker, is_check));
-    words.pop();
-    words
+    let cancel = Arc::new(AtomicBool::new(true));
+    let its_turn = Arc::downgrade(&cancel);
+    let effect = Effect::CheckModel;
+    worker.tasks.send(Task { effect, cancel }).ok().unwrap();
+    let start = Instant::now();
+    while its_turn.strong_count() > 0 {
+        assert!(start.elapsed() < PATIENCE, "{:?}", worker.take_events());
+        thread::sleep(Duration::from_millis(2));
+    }
+    in_words(&worker.take_events())
 }
 
 /// Drops the worker and returns when its thread has ended.
@@ -171,6 +181,8 @@ fn effects_are_done_in_the_order_given() {
         "downloaded",
         "there",
         "summary 1",
+        // Of the delete and of the check behind it
+        "missing",
         "missing",
         "downloaded",
         "summary 2",
@@ -284,27 +296,6 @@ fn only_the_newest_progress_is_kept_and_every_event_asks_for_a_frame() {
 }
 
 #[test]
-fn the_model_stays_in_memory_until_it_is_released() {
-    let (folder, diary) = (Folder::new(), Diary::default());
-    let mut worker = start_offline(&folder, &diary);
-
-    worker.run(summarize(1, "Faktura"));
-    worker.run(summarize(2, "Zdjęcia"));
-    worker.run(Effect::ReleaseModel);
-    worker.run(summarize(3, "Ogród"));
-
-    assert_eq!(
-        answers(&mut worker),
-        ["summary 1", "summary 2", "summary 3"]
-    );
-    // Each job has its own seed, or a retry would write the same once more.
-    let expected = [LOAD, "write 12", "write 13", "free", LOAD, "write 14"];
-    assert_eq!(diary.entries(), expected);
-    end(worker);
-    assert_eq!(diary.entries()[expected.len()..], ["free"]);
-}
-
-#[test]
 fn the_model_gets_a_prompt_in_its_format_and_its_answer_is_passed_on() {
     let folder = Folder::new();
     let mut worker = start_offline(&folder, &Diary::default());
@@ -322,20 +313,6 @@ fn the_model_gets_a_prompt_in_its_format_and_its_answer_is_passed_on() {
     let is_answer = |it: &Event| matches!(it, Event::SummaryFinished { .. });
     let expected = Event::SummaryFinished { job: 7, result };
     assert_eq!(events_until(&mut worker, is_answer), [expected]);
-}
-
-#[test]
-fn the_model_is_freed_before_its_file_is_deleted() {
-    let server = Server::start(content(), &[Answer::Good]);
-    let (folder, diary) = (Folder::new(), Diary::default());
-    let mut worker = start(&folder, model(server.url), &diary);
-
-    worker.run(Effect::DownloadModel);
-    worker.run(summarize(1, "Faktura"));
-    worker.run(Effect::DeleteModel);
-    assert_eq!(answers(&mut worker), ["downloaded", "summary 1"]);
-    assert_eq!(diary.entries(), [LOAD, "write 12", "free"]);
-    assert_eq!(folder.models(), 0);
 }
 
 #[test]
@@ -376,14 +353,6 @@ fn what_goes_wrong_reaches_the_app_as_a_text() {
     let why = "no summary 1: Model przerwał pracę: as the prompt says";
     assert_eq!(answers(&mut worker), [why, "summary 2"]);
     assert_eq!(diary.entries(), [LOAD, "write 12", "write 13"]);
-
-    // This one has mail-llm's own engine, but there is no file.
-    let ctx = egui::Context::default();
-    let mut worker = NativeWorker::new(&folder.0, model("http://127.0.0.1:1/"), &ctx);
-    worker.run(summarize(3, "Faktura"));
-    let answers = answers(&mut worker);
-    let why = "no summary 3: Nie udało się wczytać modelu: ";
-    assert!(answers[0].starts_with(why), "{answers:?}");
 }
 
 #[test]
@@ -391,7 +360,7 @@ fn a_thought_that_was_cut_off_is_no_summary() {
     let folder = Folder::new();
     let lfm3 = ModelFile {
         id: LFM3_17B.id,
-        ..model("http://127.0.0.1:1/")
+        ..model(NO_SERVER)
     };
     let mut worker = start(&folder, lfm3, &Diary::default());
     worker.run(summarize(1, "Faktura"));
@@ -406,8 +375,8 @@ fn after_a_panic_the_app_gets_an_error_and_the_next_job_a_new_model() {
     let mut worker = start_offline(&folder, &diary);
     worker.run(summarize(1, "panic"));
     worker.run(summarize(2, "Faktura"));
-    let why = "no summary 1: Błąd wewnętrzny. Spróbuj ponownie.";
-    assert_eq!(answers(&mut worker), [why, "summary 2"]);
+    // The app has a text for an error without one.
+    assert_eq!(answers(&mut worker), ["no summary 1: ", "summary 2"]);
     let expected = [LOAD, "write 12", "free", LOAD, "write 13"];
     assert_eq!(diary.entries(), expected);
 }
@@ -430,10 +399,6 @@ fn without_a_thread_nothing_waits_for_ever_either() {
     ] {
         worker.run(effect);
     }
-    let expected = [
-        "missing",
-        "no download: Błąd wewnętrzny. Spróbuj ponownie.",
-        "no summary 1: Błąd wewnętrzny. Spróbuj ponownie.",
-    ];
+    let expected = ["missing", "no download: ", "no summary 1: "];
     assert_eq!(in_words(&worker.take_events()), expected);
 }
