@@ -53,7 +53,10 @@ impl Folder {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let number = NUMBER.fetch_add(1, Ordering::Relaxed);
         let name = format!("mail-worker-{}-{number}", std::process::id());
-        Folder(std::env::temp_dir().join(name))
+        let path = std::env::temp_dir().join(name);
+        // What an earlier process with the same number left behind
+        let _ = fs::remove_dir_all(&path);
+        Folder(path)
     }
 
     fn models(&self) -> usize {

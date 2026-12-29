@@ -68,7 +68,10 @@ fn a_program_does_not_wait_for_a_thread_that_does_not_listen() {
             diary.wait_for("free");
             thread::sleep(Duration::from_secs(1));
         }
-        std::process::exit(0);
+        // Like the return from `main`. `std::process::exit` runs no handlers on
+        // Windows.
+        // SAFETY: no other thread ends the program at the same time.
+        unsafe { libc::exit(0) }
     }
     // One that has come to its end in the meantime changes nothing.
     for (wake, code) in [("no", 1), ("yes", 3)] {

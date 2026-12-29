@@ -46,7 +46,7 @@ impl Diary {
         Box::new(move |path, _| {
             let folder = path.parent().and_then(Path::file_name).unwrap();
             let name = path.file_name().unwrap();
-            self.add(format!("load {}", Path::new(folder).join(name).display()));
+            self.add(format!("load {}/{}", folder.display(), name.display()));
             Ok(Box::new(FakeModel {
                 file: path.exists().then(|| path.to_owned()),
                 diary: self.clone(),
