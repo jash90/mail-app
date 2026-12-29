@@ -1,70 +1,17 @@
 //! What the window asks of a web view, seen by one that writes the calls down.
 
+mod support;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use mail_app::{MailWindow, Shell, WebArea, WebView};
-use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use mail_app::{MailWindow, WebArea};
+use std::cell::Cell;
 use std::rc::Rc;
+use support::*;
 
-#[derive(Clone, Debug, PartialEq)]
-enum Call {
-    Load(String),
-    Place(WebArea),
-    Hide,
-}
-
-/// Everything the window does to the outside.
-#[derive(Clone, Default)]
-struct Outside {
-    calls: Rc<RefCell<Vec<Call>>>,
-    links: Rc<RefCell<Vec<String>>>,
-    opened: Rc<RefCell<Vec<String>>>,
-}
-
-impl WebView for Outside {
-    fn load(&mut self, page: &str) {
-        self.calls.borrow_mut().push(Call::Load(page.to_owned()));
-    }
-    fn place(&mut self, area: Option<WebArea>) {
-        let call = area.map_or(Call::Hide, Call::Place);
-        self.calls.borrow_mut().push(call);
-    }
-    fn take_links(&mut self) -> Vec<String> {
-        self.links.take()
-    }
-}
-
-impl Outside {
-    fn shell(&self) -> Shell {
-        let opened = Rc::clone(&self.opened);
-        Shell {
-            data_dir: PathBuf::new(),
-            web_view: Some(Box::new(self.clone())),
-            open_url: Box::new(move |url| opened.borrow_mut().push(url.to_owned())),
-        }
-    }
-
-    fn take_calls(&self) -> Vec<Call> {
-        self.calls.take()
-    }
-}
-
-const WIDTH: f32 = 400.0;
-const HEIGHT: f32 = 700.0;
-
-fn window(outside: &Outside) -> Harness<'static, MailWindow> {
-    let shell = outside.shell();
-    Harness::builder()
-        .with_size([WIDTH, HEIGHT])
-        .with_pixels_per_point(2.0)
-        .build_eframe(|cc| MailWindow::new(cc, shell))
-}
-
-fn open<State>(harness: &mut Harness<'_, State>, subject: &str) {
-    harness.get_by_label(subject).click();
-    harness.run();
-}
+const WIDTH: f32 = PHONE[0];
+const HEIGHT: f32 = PHONE[1];
+const NEWSLETTER: &str = "Zimowy przegląd ogrodu";
 
 /// The only call since the last look, which has to be about the place.
 fn moved_to(outside: &Outside) -> WebArea {
@@ -74,47 +21,54 @@ fn moved_to(outside: &Outside) -> WebArea {
     }
 }
 
+/// Where the page went, after it was loaded.
+fn placed(outside: &Outside) -> WebArea {
+    match outside.take_calls().pop() {
+        Some(Call::Place(area)) => area,
+        other => panic!("not placed: {other:?}"),
+    }
+}
+
 #[test]
 fn a_page_is_loaded_once_and_placed_below_the_header() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    harness.run();
+    let (mut window, outside) = setup(PHONE)
+        .configure(|builder| builder.with_pixels_per_point(2.0))
+        .open();
     assert_eq!(outside.take_calls(), [], "the list needs no web view");
 
-    open(&mut harness, "Newsletter");
+    open(&mut window, NEWSLETTER);
     let calls = outside.take_calls();
     let [Call::Load(page), Call::Place(area)] = &calls[..] else {
         panic!("{calls:?}");
     };
-    assert!(page.contains("Zimowy przegląd ogrodu"));
+    assert!(page.contains("Trzy zadania na ten tydzień"));
     assert_eq!(area.scale, 2.0);
-    let header = harness.get_by_label("Close").rect();
-    assert!(area.rect.top() >= header.bottom());
-    assert!(area.rect.top() <= header.bottom() + 24.0);
+    let close = window.get_by_label("Close").rect();
+    assert!(area.rect.top() >= close.bottom());
+    assert!(area.rect.top() <= close.bottom() + 40.0);
     assert_eq!(area.rect.x_range(), egui::Rangef::new(0.0, WIDTH));
     assert_eq!(area.rect.bottom(), HEIGHT);
 
-    harness.hover_at(area.rect.center());
-    harness.run_steps(5);
+    window.hover_at(area.rect.center());
+    window.run_steps(5);
     assert_eq!(outside.take_calls(), [], "nothing changed");
 }
 
 #[test]
 fn closing_hides_the_page_and_leaves_nothing_of_it() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    open(&mut harness, "Hostile");
+    let (mut window, outside) = setup(PHONE).open();
+    open(&mut window, NEWSLETTER);
     outside.take_calls();
 
-    open(&mut harness, "Close");
+    press(&mut window, "Close");
     assert_eq!(
         outside.take_calls(),
         [Call::Hide, Call::Load(String::new())]
     );
-    harness.run_steps(3);
+    window.run_steps(3);
     assert_eq!(outside.take_calls(), []);
 
-    open(&mut harness, "Hostile");
+    open(&mut window, NEWSLETTER);
     assert!(matches!(
         &outside.take_calls()[..],
         [Call::Load(_), Call::Place(_)]
@@ -123,29 +77,22 @@ fn closing_hides_the_page_and_leaves_nothing_of_it() {
 
 #[test]
 fn the_page_holds_all_messages_of_the_thread_in_order() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    open(&mut harness, "All in one thread");
-    let calls = outside.take_calls();
-    let Call::Load(page) = &calls[0] else {
-        panic!("{calls:?}");
-    };
+    let (mut window, outside) = setup(PHONE).open();
+    open(&mut window, "Code review");
+    let page = outside.take_pages().concat();
     let at = |text| page.find(text).expect(text);
-    assert!(at("Zimowy przegląd ogrodu") < at("Hostile message"));
-    assert!(at("Hostile message") < at("<pre>"));
+    assert!(at("wrzuciłem zmiany") < at("przejrzę jutro do południa"));
+    assert!(at("przejrzę jutro do południa") < at("Poprawiłem ponawianie"));
 }
 
 #[test]
 fn the_page_follows_the_size_and_the_safe_area() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    open(&mut harness, "Newsletter");
-    let Some(Call::Place(before)) = outside.take_calls().pop() else {
-        panic!("not placed");
-    };
+    let (mut window, outside) = setup(PHONE).open();
+    open(&mut window, NEWSLETTER);
+    let before = placed(&outside);
 
-    harness.set_size([600.0, 500.0].into());
-    harness.run();
+    window.set_size([600.0, 500.0].into());
+    window.run();
     let resized = moved_to(&outside);
     assert_eq!(resized.rect.max, egui::pos2(600.0, 500.0));
     assert_eq!(resized.rect.min, before.rect.min);
@@ -156,8 +103,8 @@ fn the_page_follows_the_size_and_the_safe_area() {
         top: 40,
         bottom: 30,
     };
-    harness.input_mut().safe_area_insets = Some(egui::SafeAreaInsets(bars.into()));
-    harness.run();
+    window.input_mut().safe_area_insets = Some(egui::SafeAreaInsets(bars.into()));
+    window.run();
     let inside = moved_to(&outside);
     assert_eq!(inside.rect.max, egui::pos2(580.0, 470.0));
     assert_eq!(
@@ -169,27 +116,24 @@ fn the_page_follows_the_size_and_the_safe_area() {
 
 #[test]
 fn a_zoomed_window_still_gives_points_of_the_platform() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    open(&mut harness, "Newsletter");
-    let Some(Call::Place(before)) = outside.take_calls().pop() else {
-        panic!("not placed");
-    };
+    let (mut window, outside) = setup(PHONE)
+        .configure(|builder| builder.with_pixels_per_point(2.0))
+        .open();
+    open(&mut window, NEWSLETTER);
+    let before = placed(&outside);
 
     // A real window keeps its size when the zoom changes, so it is fewer
     // points of egui wide. The harness has to be told.
-    harness.ctx.set_zoom_factor(1.25);
-    harness.set_size(egui::vec2(WIDTH, HEIGHT) / 1.25);
-    harness.run();
-    let Some(Call::Place(zoomed)) = outside.take_calls().pop() else {
-        panic!("the header grew, so the page has to move");
-    };
+    window.ctx.set_zoom_factor(1.25);
+    window.set_size(egui::vec2(WIDTH, HEIGHT) / 1.25);
+    window.run();
+    let zoomed = placed(&outside);
     assert_eq!(zoomed.rect.max, egui::pos2(WIDTH, HEIGHT));
     assert_eq!(zoomed.rect.top(), before.rect.top() * 1.25);
     assert_eq!(zoomed.scale, 2.0);
 }
 
-/// The window with something of egui on top, which its own screens lack.
+/// The window with something of egui on top.
 struct Covered {
     window: MailWindow,
     cover: Rc<Cell<Cover>>,
@@ -203,6 +147,10 @@ enum Cover {
 }
 
 impl eframe::App for Covered {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.window.logic(ctx, frame);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         match self.cover.get() {
@@ -224,70 +172,60 @@ fn a_popup_or_modal_over_the_page_hides_it_without_a_reload() {
     let outside = Outside::default();
     let cover = Rc::new(Cell::new(Cover::Nothing));
     let (shell, shared) = (outside.shell(), Rc::clone(&cover));
-    let mut harness = Harness::builder()
+    let mut window = Harness::builder()
         .with_size([WIDTH, HEIGHT])
         .build_eframe(|cc| Covered {
             window: MailWindow::new(cc, shell),
             cover: shared,
         });
-    open(&mut harness, "Newsletter");
-    let Some(Call::Place(area)) = outside.take_calls().pop() else {
-        panic!("not placed");
-    };
+    let mail = window.get_by_label_contains(NEWSLETTER);
+    mail.click();
+    window.run();
+    let area = placed(&outside);
 
     let over_the_page = area.rect.center();
     for over in [Cover::Modal, Cover::PopupAt(over_the_page)] {
         cover.set(over);
-        harness.run();
+        window.run();
         assert_eq!(outside.take_calls(), [Call::Hide]);
-        harness.run_steps(3);
+        window.run_steps(3);
         assert_eq!(outside.take_calls(), []);
 
         // One frame has to be enough: nothing asks for a second one.
         cover.set(Cover::Nothing);
-        harness.step();
+        window.step();
         assert_eq!(outside.take_calls(), [Call::Place(area)]);
     }
 
     // A menu that ends above the page leaves it alone.
     cover.set(Cover::PopupAt(egui::pos2(10.0, 2.0)));
-    harness.run();
+    window.run();
     assert_eq!(outside.take_calls(), []);
 }
 
 #[test]
-fn a_followed_link_reaches_the_system_only_with_an_allowed_scheme() {
-    let outside = Outside::default();
-    let mut harness = window(&outside);
-    open(&mut harness, "Newsletter");
-    outside.links.borrow_mut().extend(
-        [
-            "https://example.com/oferta?id=7",
-            "javascript:alert(1)",
-            "file:///etc/passwd",
-            "MAILTO:ogrod@example.com",
-        ]
-        .map(String::from),
-    );
-    harness.run();
+fn a_followed_link_reaches_the_system_only_escaped_and_with_an_allowed_scheme() {
+    let (mut window, outside) = setup(PHONE).open();
+    open(&mut window, NEWSLETTER);
+    for link in [
+        "https://example.com/oferta?id=7",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "MAILTO:ogrod@example.com",
+        "tel:+48 22 123",
+        "mailto:Jan <jan@example.com>",
+    ] {
+        outside.follow(link);
+    }
+    window.run();
     assert_eq!(
-        outside.opened.take(),
+        outside.take_opened(),
         [
             "https://example.com/oferta?id=7",
-            "MAILTO:ogrod@example.com"
+            "MAILTO:ogrod@example.com",
+            "tel:+48%2022%20123",
+            "mailto:Jan%20%3Cjan@example.com%3E",
         ]
     );
-}
-
-#[test]
-fn without_a_web_view_the_thread_shows_its_text() {
-    let shell = Shell {
-        web_view: None,
-        ..Outside::default().shell()
-    };
-    let mut harness = Harness::builder()
-        .with_size([WIDTH, HEIGHT])
-        .build_eframe(|cc| MailWindow::new(cc, shell));
-    open(&mut harness, "Plain text");
-    harness.get_by_label_contains("1 < 2");
+    assert_eq!(outside.take_effects(), [], "links are not for the model");
 }

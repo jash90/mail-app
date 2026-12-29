@@ -20,6 +20,8 @@ path = "src/main.rs"
 [features]
 # Lets egui-mcp drive a running window (EGUI_INSPECTION=1).
 inspection = ["eframe/inspection"]
+# Adds mail to the demo mailbox that the checks on the platforms look for.
+samples = []
 
 [dependencies]
 eframe = { workspace = true, features = ["default_fonts"] }
@@ -28,6 +30,7 @@ jiff.workspace = true
 log.workspace = true
 mail-app-core.workspace = true
 mail-kernel.workspace = true
+sys-locale = "0.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eframe = { workspace = true, features = ["wgpu"] }
@@ -40,6 +43,9 @@ env_logger = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { workspace = true, features = ["wayland", "x11"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { workspace = true, features = ["accesskit"] }
 
 # Linux shows the plain text instead: a child web view there needs GTK.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
@@ -60,6 +66,7 @@ windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_UI_WindowsAnd
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { workspace = true, features = ["glow", "links"] }
 js-sys = "0.3"
+sys-locale = { version = "0.3", features = ["js"] }
 # The version of the installed wasm-bindgen command line tool.
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4"
@@ -67,6 +74,7 @@ web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-app-kit = "0.3"

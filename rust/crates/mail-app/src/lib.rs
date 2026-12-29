@@ -2,10 +2,15 @@
 //! handing its [`Shell`] to a [`MailWindow`]: `main.rs` on the desktop, `ios`,
 //! `browser`, and the crate `mail-android`.
 
+mod clock;
+mod icons;
 mod overlay;
-mod prototype;
+#[cfg(feature = "samples")]
+mod samples;
 mod shell;
 pub mod signals;
+mod theme;
+mod views;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub mod web_view;
 mod window;
