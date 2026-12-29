@@ -21,6 +21,7 @@ bind_java_type! {
         fn place_page(left: jint, top: jint, width: jint, height: jint),
         fn hide_page(),
         fn open_url(url: JString),
+        fn keep_screen_on(on: jboolean),
     },
     native_methods_error_policy = errors::LogErrorAndDefault,
     native_methods {
@@ -113,6 +114,10 @@ pub fn open_url(app: &AndroidApp, url: &str) {
         let url = JString::from_str(env, url)?;
         activity.open_url(env, &url)
     });
+}
+
+pub fn keep_screen_on(app: &AndroidApp, on: bool) {
+    call(app, |env, activity| activity.keep_screen_on(env, on));
 }
 
 /// Calls the activity. An exception there is logged, not passed on.

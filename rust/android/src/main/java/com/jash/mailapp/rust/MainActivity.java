@@ -114,6 +114,14 @@ public final class MainActivity extends GameActivity {
         });
     }
 
+    /**
+     * While a model is downloaded or writes. Since Android 15 an app loses the network a few
+     * seconds after its screen has turned off, long before a file of this size is there.
+     */
+    void keepScreenOn(boolean on) {
+        runOnUiThread(() -> mSurfaceView.setKeepScreenOn(on));
+    }
+
     void openUrl(String url) {
         Uri uri = Uri.parse(url).normalizeScheme();
         Intent intent = new Intent(Intent.ACTION_VIEW, uri)

@@ -5,7 +5,7 @@ use crate::views::{self, Screens};
 use crate::worker::{self, ModelWorker};
 use crate::{Shell, clock, signals, theme};
 use egui::{Color32, UiBuilder};
-use mail_app_core::{App, Effect, Intent, Mailbox, demo_mailbox, models};
+use mail_app_core::{App, Effect, Intent, Mailbox, SummaryState, demo_mailbox, models};
 use mail_kernel::dates::Clock;
 
 pub struct MailWindow {
@@ -75,6 +75,12 @@ impl MailWindow {
             self.screens.thread_closed();
         }
     }
+
+    fn is_working(&self) -> bool {
+        let mut summaries = self.app.summaries().items().iter();
+        self.app.model().progress().is_some()
+            || summaries.any(|it| it.state == SummaryState::Loading)
+    }
 }
 
 impl eframe::App for MailWindow {
@@ -87,6 +93,7 @@ impl eframe::App for MailWindow {
             self.run(effects);
         }
         self.app.tick(&clock);
+        signals::set_is_working(self.is_working());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
