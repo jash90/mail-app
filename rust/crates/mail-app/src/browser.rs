@@ -2,7 +2,7 @@
 //! with the few things that the window needs from the page around it.
 
 use crate::{MailWindow, Shell, WebArea, WebView, signals};
-use egui::{Event, PointerButton};
+use egui::{Event, FocusDirection, PointerButton};
 use std::path::PathBuf;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -25,6 +25,10 @@ extern "C" {
 
     #[wasm_bindgen(method, js_name = focusMail)]
     fn focus_mail(this: &Host);
+
+    /// Positive is forward and negative back.
+    #[wasm_bindgen(method, js_name = takeExit)]
+    fn take_exit(this: &Host) -> i32;
 
     #[wasm_bindgen(method, js_name = setCanGoBack)]
     fn set_can_go_back(this: &Host, can_go_back: bool);
@@ -105,6 +109,14 @@ impl WebView for Frame {
     /// Tab leads through the links of the mail and then back to the canvas.
     fn focus(&mut self) {
         self.0.focus_mail();
+    }
+
+    fn take_exit(&mut self) -> Option<FocusDirection> {
+        match self.0.take_exit() {
+            1.. => Some(FocusDirection::Next),
+            0 => None,
+            ..0 => Some(FocusDirection::Previous),
+        }
     }
 
     /// Links never come by here: the page opens them in a new tab.

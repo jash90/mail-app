@@ -105,7 +105,10 @@ fn tab_stop(ui: &Ui, body: Rect, takes_keyboard: bool) -> bool {
         // What had it before is painted already
         ui.request_repaint();
     }
-    let has_keyboard = response.has_focus();
+    // Not `Response::has_focus`: where the page takes the keyboard away from the
+    // whole window of egui, that would say no, and the page would get it again
+    // and again
+    let has_keyboard = ui.memory(|memory| memory.has_focus(response.id));
     if has_keyboard {
         // A ring would be covered by the page
         let mark = Rect::from_x_y_ranges(body.x_range(), body.top() - MARK..=body.top());

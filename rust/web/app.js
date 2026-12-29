@@ -33,6 +33,13 @@ const host = {
   focusMail() {
     frame.focus({ preventScroll: true });
   },
+  // Which way Tab has led out of the mail since the last call: 1 is forward and
+  // -1 back.
+  takeExit() {
+    const way = exit;
+    exit = 0;
+    return way;
+  },
   setCanGoBack(can) {
     canGoBack = can;
     followHistory();
@@ -46,8 +53,13 @@ function returnKeyboard() {
 
 // Tab leads out of a mail to one of these. Without them it would go on to the
 // buttons of the browser, and Shift+Tab to a place where egui does not hear it.
-for (const edge of document.querySelectorAll("span")) {
-  edge.addEventListener("focus", () => canvas.focus({ preventScroll: true }));
+let exit = 0;
+for (const [i, edge] of document.querySelectorAll("span").entries()) {
+  edge.addEventListener("focus", () => {
+    // From the browser's own buttons Tab leads here without a mail as well.
+    if (frame.style.visibility === "visible") exit = i === 0 ? -1 : 1;
+    canvas.focus({ preventScroll: true });
+  });
 }
 
 // A drag that starts in egui ends in egui: over the mail the frame would take

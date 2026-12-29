@@ -281,15 +281,20 @@ async function noModel({ page, strangers, complaints }, shoot) {
 
 async function keysInAMail({ page }) {
   const focused = () => page.evaluate(() => document.activeElement.tagName);
-  // What `focusMail` in app.js does.
-  const giveKeys = () => page.evaluate(() => document.querySelector("iframe").focus());
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    // From one process of Chrome to the other and back.
+    for (let i = 0; i < 3; i += 1) await twoFrames(page);
+  };
+  const walkIn = () => until("Tab to reach the mail", async () => {
+    await press("Tab");
+    return await focused() === "IFRAME";
+  });
   // Returns the links on the way.
   const walkOut = async (key) => {
     const links = [];
     while (links.length < 9) {
-      await page.keyboard.press(key);
-      // From one process of Chrome to the other and back.
-      for (let i = 0; i < 3; i += 1) await twoFrames(page);
+      await press(key);
       if (await focused() !== "IFRAME") break;
       links.push(await inMail(page, () => document.activeElement.shadowRoot?.activeElement?.href));
     }
@@ -299,7 +304,7 @@ async function keysInAMail({ page }) {
   await openThread(page, "Newsletter");
   // So low that the mail is longer than its place.
   await resize(page, 1000, 420);
-  await giveKeys();
+  await walkIn();
   const scrolled = () => inMail(page, () => document.scrollingElement.scrollTop);
   for (const key of ["ArrowDown", "PageDown", "Home", "Space", "End"]) {
     const before = await scrolled();
@@ -321,9 +326,15 @@ async function keysInAMail({ page }) {
   await mailIsGone(page);
   check("where the next key is heard", true);
   await resize(page, 1000, 900);
+  await toTheTop(page);
 
   await openThread(page, "Newsletter");
-  await giveKeys();
+  await walkIn();
+  const [left, top, right] = mailAreaOf(page);
+  const { areas: [mark] } = await eyes.look(
+    await page.screenshot(), [], [[left + 9, top - 2, right - 9, top]],
+  );
+  check("a line above the mail tells that it has the keys", mark.brightest === ACCENT, mark);
   const back = await walkOut("Shift+Tab");
   check("Shift+Tab leads through them from the last one on, and out as well",
     same(back, links.toReversed()) && await focused() === "CANVAS",
@@ -331,4 +342,39 @@ async function keysInAMail({ page }) {
   await page.keyboard.press("Escape");
   await mailIsGone(page);
   check("where the next key is heard, too", true);
+
+  // A small window has nothing beside the mail: what scrolls is meant for it.
+  await resize(page, 600, 420);
+  await openThread(page, "Meeting", async () => {
+    for (const key of ["Home", "ArrowDown", "ArrowDown"]) await press(key);
+    await until("the ring around the third mail", () => hasRing(page, rowOf("Meeting")));
+    await press("Enter");
+  });
+  await until("Page Down to lead into the mail and through it", async () => {
+    await press("PageDown");
+    return await focused() === "IFRAME" && await scrolled() > 0;
+  });
+  await walkOut("Tab");
+  check("a mail opened with Enter is read with Page Down and left with Tab",
+    await focused() === "CANVAS", await focused());
+  await press("Escape");
+  await mailIsGone(page);
+  check("after Escape the ring is around its line again", await until("the ring",
+    () => hasRing(page, rowOf("Meeting")), 5000).catch(() => false));
+  await resize(page, 1000, 900);
+  await toTheTop(page);
+}
+
+async function hasRing(page, { top, bottom }) {
+  const { areas: [edge] } = await eyes.look(
+    await page.screenshot(), [], [[0, top + 12, 8, bottom - 12]],
+  );
+  return edge.brightest === ACCENT;
+}
+
+// The list follows the keyboard, and the rows are where they stand at first.
+async function toTheTop(page) {
+  await page.mouse.move(180, 250);
+  await page.mouse.wheel(0, -3000);
+  await stillPicture(page);
 }

@@ -86,6 +86,26 @@ fn tab_leads_from_the_close_button_into_the_page_and_out_again() {
     }
 }
 
+/// In a browser and on Windows the page takes the keyboard away from the whole
+/// window of egui.
+#[test]
+fn a_page_with_the_keyboard_is_marked_and_left_alone_while_egui_has_none() {
+    let (mut window, outside) = setup(DESKTOP).open();
+    open(&mut window, "Code review");
+    window.get_by_label("Close").focus();
+    window.run();
+    key(&mut window, Key::Tab);
+    let marks = accents(&window);
+    assert_eq!(outside.take_calls().last(), Some(&Call::Focus));
+    for has_focus in [false, true] {
+        window.input_mut().focused = has_focus;
+        window.event(egui::Event::WindowFocused(has_focus));
+        window.run_steps(3);
+        assert_eq!(outside.take_calls(), [], "it stays where the user has it");
+        assert_eq!(accents(&window), marks);
+    }
+}
+
 /// The page would keep the keys that are meant for the control.
 #[test]
 fn a_screen_reader_takes_the_keyboard_out_of_the_page() {
