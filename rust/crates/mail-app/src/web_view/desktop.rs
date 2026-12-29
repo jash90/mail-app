@@ -27,6 +27,9 @@ pub struct Reports {
     exit: Cell<Option<FocusDirection>>,
     #[cfg(target_os = "macos")]
     key_handed_on: Cell<bool>,
+    /// The last key for a page that did not have the keyboard.
+    #[cfg(target_os = "macos")]
+    pub missed_key: Cell<Option<platform::KeyPress>>,
     #[cfg(target_os = "windows")]
     view_lost: Cell<bool>,
     /// The user went on with a key that the page has no use for.
@@ -142,6 +145,8 @@ impl Desktop {
             exit: Cell::new(None),
             #[cfg(target_os = "macos")]
             key_handed_on: Cell::new(false),
+            #[cfg(target_os = "macos")]
+            missed_key: Cell::new(None),
             #[cfg(target_os = "windows")]
             view_lost: Cell::new(false),
             #[cfg(target_os = "windows")]
@@ -286,6 +291,13 @@ impl WebView for Desktop {
 
     fn focus(&mut self) {
         report(self.view.focus());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn repeat_key(&mut self) {
+        if let Some(key) = self.reports.missed_key.take() {
+            platform::press(&self.view, &key);
+        }
     }
 
     fn unfocus(&mut self) {

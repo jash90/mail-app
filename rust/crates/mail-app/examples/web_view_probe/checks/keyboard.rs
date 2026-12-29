@@ -146,6 +146,19 @@ impl Checks<'_> {
         }
         let keys = heard(self.remote);
         self.check("egui hears none of them", keys.is_empty(), &keys);
+
+        // As after a click in the list, which leaves the keyboard with egui
+        self.remote.key("\u{f729}", 115, NO_KEYS);
+        self.remote.wait_js("scrollY < 2");
+        self.remote.run(|stage| stage.view.unfocus());
+        self.remote.key("\u{f72d}", 121, NO_KEYS);
+        let keys = heard(self.remote);
+        self.remote.run(|stage| {
+            stage.view.focus();
+            stage.view.repeat_key();
+        });
+        let is_right = self.remote.wait_js("scrollY > 500") && keys.len() == 1;
+        self.check("the page repeats a key it missed", is_right, &keys);
     }
 
     /// The page has the keyboard, and gives on what is none of its business.

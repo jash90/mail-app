@@ -130,17 +130,19 @@ fn a_page_that_got_the_keyboard_from_a_click_lets_it_go() {
 #[test]
 fn keys_that_scroll_lead_into_an_open_mail() {
     let keys = [Key::PageDown, Key::Space, Key::End, Key::ArrowDown];
+    // The page gets that key as well, or the user would have to press it twice
+    let scrolled = [Call::Focus, Call::RepeatKey];
     for (size, keys) in [(PHONE, &keys[..]), (DESKTOP, &keys[..1])] {
         for &pressed in keys {
             let (mut window, outside) = setup(size).open();
             open(&mut window, "Code review");
             outside.take_calls();
             key(&mut window, pressed);
-            assert_eq!(outside.take_calls(), [Call::Focus], "{pressed:?}");
+            assert_eq!(outside.take_calls(), scrolled, "{pressed:?}");
             // The platform may have kept the keyboard for egui after a key
             // that was none for the page
             key(&mut window, pressed);
-            assert_eq!(outside.take_calls(), [Call::Focus], "{pressed:?}");
+            assert_eq!(outside.take_calls(), scrolled, "{pressed:?}");
         }
     }
 
@@ -156,7 +158,7 @@ fn keys_that_scroll_lead_into_an_open_mail() {
     window.run();
     assert_eq!(outside.take_calls(), []);
     key(&mut window, Key::PageDown);
-    assert_eq!(outside.take_calls(), [Call::Focus]);
+    assert_eq!(outside.take_calls(), scrolled);
     window.get_by_label("Close").focus();
     window.run();
     key(&mut window, Key::Space);

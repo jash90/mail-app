@@ -39,6 +39,7 @@ pub enum Call {
     Place(WebArea),
     Hide,
     Focus,
+    RepeatKey,
     Unfocus,
 }
 
@@ -66,6 +67,9 @@ impl WebView for Outside {
     }
     fn focus(&mut self) {
         self.calls.borrow_mut().push(Call::Focus);
+    }
+    fn repeat_key(&mut self) {
+        self.calls.borrow_mut().push(Call::RepeatKey);
     }
     fn unfocus(&mut self) {
         self.calls.borrow_mut().push(Call::Unfocus);

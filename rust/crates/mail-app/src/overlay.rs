@@ -91,6 +91,9 @@ impl Overlay {
         }
         if has_keyboard && (missed_key || !self.has_keyboard) {
             web_view.focus();
+            if missed_key {
+                web_view.repeat_key();
+            }
         }
         // A screen reader gave it to a control
         let is_taken = !is_meant && ctx.memory(|memory| memory.focused().is_some());

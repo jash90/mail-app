@@ -36,6 +36,11 @@ pub trait WebView {
     /// above all, should still reach egui.
     fn focus(&mut self) {}
 
+    /// Hands the page the last key that egui got in its place. Called right
+    /// after `focus`. Without it that key only moves the keyboard, and the user
+    /// has to press it again to scroll.
+    fn repeat_key(&mut self) {}
+
     /// Gives the keyboard back to egui while the page stays in sight.
     fn unfocus(&mut self) {}
 

@@ -7,8 +7,8 @@ use egui::FocusDirection;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{
-    ClassType as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, ffi,
-    msg_send, sel,
+    ClassType as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, Message as _,
+    define_class, ffi, msg_send, sel,
 };
 use objc2_app_kit::{
     NSApplication, NSAutoresizingMaskOptions, NSEvent, NSEventMask, NSEventModifierFlags,
@@ -189,6 +189,16 @@ impl Drop for EventMonitor {
 /// scroll the page, select in it and walk along its links.
 const PAGE_KEYS: [u16; 11] = [36, 48, 49, 115, 116, 119, 121, 123, 124, 125, 126];
 
+pub type KeyPress = Retained<NSEvent>;
+
+/// Presses the key once more, in the page.
+pub fn press(view: &wry::WebView, key: &KeyPress) {
+    let page = view.webview();
+    if has_focus(&page) {
+        page.keyDown(key);
+    }
+}
+
 /// Runs a shortcut of the page, or lets the key go its way.
 ///
 /// wry keeps shortcuts away from a child view, for the sake of the menu, and
@@ -197,7 +207,10 @@ const PAGE_KEYS: [u16; 11] = [36, 48, 49, 115, 116, 119, 121, 123, 124, 125, 126
 /// for, Escape for one, so any other key goes to egui, and the page is without
 /// the keyboard until the next frame.
 fn take_key(page: &WryWebView, event: &NSEvent, reports: &Reports) -> bool {
+    let is_for_page = PAGE_KEYS.contains(&event.keyCode());
     if !has_focus(page) {
+        let missed = (is_for_page && !page.isHidden()).then(|| event.retain());
+        reports.missed_key.set(missed);
         return false;
     }
     let modifiers = event.modifierFlags()
@@ -218,7 +231,7 @@ fn take_key(page: &WryWebView, event: &NSEvent, reports: &Reports) -> bool {
             NSApplication::sharedApplication(mtm).sendAction_to_from(action, Some(page), None)
         };
     }
-    if !PAGE_KEYS.contains(&event.keyCode()) {
+    if !is_for_page {
         // SAFETY: the view is alive.
         let below = unsafe { page.superview() };
         if let (Some(window), Some(below)) = (page.window(), below) {
