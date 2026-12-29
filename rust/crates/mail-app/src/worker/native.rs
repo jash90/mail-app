@@ -22,6 +22,16 @@ use std::time::{Duration, Instant};
 /// How long the model stays in memory without a job.
 const REST: Duration = Duration::from_secs(30);
 
+/// A phone has less memory to spare than time. In the mapped file the weights
+/// belong to the system, which takes them back before it ends an app: 1.4 GB in
+/// all in place of 2.6 GB, for about twice the time to read a prompt.
+fn load_options() -> LoadOptions {
+    LoadOptions {
+        repack: cfg!(not(target_os = "android")),
+        ..LoadOptions::default()
+    }
+}
+
 /// The side of the window: it hands the effects to the thread and raises a flag
 /// to call one off.
 pub struct NativeWorker {
@@ -44,7 +54,7 @@ enum Work {
 impl NativeWorker {
     pub fn new(data_dir: &Path, model: ModelFile, ctx: &egui::Context) -> NativeWorker {
         let load: Load = Box::new(|path, cancel| {
-            let engine = Engine::load(path, &LoadOptions::default(), cancel)?;
+            let engine = Engine::load(path, &load_options(), cancel)?;
             Ok(Box::new(engine))
         });
         NativeWorker::with_engine(data_dir, model, ctx, load, REST)
