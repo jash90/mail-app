@@ -1,0 +1,37 @@
+// Packages the library that build.sh has compiled. Start that script, not Gradle.
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.jash.mailapp.rust'
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+
+    defaultConfig {
+        applicationId 'com.jash.mailapp.rust'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    buildTypes {
+        preview {
+            initWith release
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    sourceSets.debug.jniLibs.srcDirs = ['build-native/debug']
+    sourceSets.preview.jniLibs.srcDirs = ['build-native/release']
+}
+
+dependencies {
+    // android-activity 0.6 contains the native half of exactly this version.
+    implementation 'androidx.games:games-activity:4.4.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    // Keeps the Kotlin libraries of the two above at one version.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.9.24')
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mail</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000000">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2'%3E%3Crect x='2' y='4' width='20' height='16' rx='2'/%3E%3Cpath d='m2 7 10 6 10-6'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  canvas, iframe { position: absolute; top: 0; left: 0; border: 0; }
+  /* The fingers belong to egui, not to the zoom and scroll of the browser. */
+  canvas { width: 100%; height: 100%; touch-action: none; }
+  /* Empty, a frame shows what is behind it. */
+  iframe { visibility: hidden; background: #000; }
+  p { position: relative; margin: 24px; color: #fff; font: 16px/1.5 system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<canvas aria-label="Mail"></canvas>
+<!-- A mail runs nothing here. All it may do is open its links in new tabs. -->
+<iframe title="Messages" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+<p role="alert" hidden>Mail could not start. Reload the page, or use a current browser with WebGL.</p>
+<script type="module" src="./BUILD_ID/app.js"></script>
+</body>
+</html>

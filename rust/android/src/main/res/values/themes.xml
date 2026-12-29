@@ -1,0 +1,6 @@
+<resources>
+    <!-- The app is dark whatever the system is set to, so not the DayNight theme. -->
+    <style name="Dark" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

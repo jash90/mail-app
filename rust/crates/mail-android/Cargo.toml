@@ -18,3 +18,5 @@ eframe = { workspace = true, features = ["android-game-activity"] }
 jni = "0.22"
 log.workspace = true
 mail-app.workspace = true
+# The version that eframe uses.
+winit = { version = "0.30", default-features = false }

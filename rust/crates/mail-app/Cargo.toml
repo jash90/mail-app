@@ -45,6 +45,18 @@ eframe = { workspace = true, features = ["wayland", "x11"] }
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 wry = "=0.58.2"
 
+# The versions that wry uses, for what it leaves to the app.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["block2", "NSApplication", "NSEvent", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSProcessInfo", "NSString", "NSURL", "objc2-core-foundation", "std"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebViewConfiguration", "WKWebsiteDataStore", "std"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { workspace = true, features = ["glow", "links"] }
 js-sys = "0.3"
@@ -54,4 +66,10 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
 
 [dev-dependencies]
-egui_kittest = { workspace = true, features = ["wgpu"] }
+egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-web-kit = "0.3"
