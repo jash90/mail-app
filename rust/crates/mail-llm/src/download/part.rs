@@ -26,28 +26,15 @@ impl Part {
             // Copied here by hand, or the program ended before it could mark the
             // file. Hashing it is cheaper than downloading it again.
             Ok(file) if file.len() == model.bytes => {
-                fs::rename(target, &path).map_err(LlmError::File)?;
+                unless_missing(fs::rename(target, &path)).map_err(LlmError::File)?;
             }
             // Of an older version of the app. Its space may be needed.
-            Ok(_) => fs::remove_file(target).map_err(LlmError::File)?,
+            Ok(_) => unless_missing(fs::remove_file(target)).map_err(LlmError::File)?,
             Err(_) => {}
         }
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&path)
-            .map_err(LlmError::File)?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Err(LlmError::Busy),
-            // Some file systems have no locks.
-            Err(TryLockError::Error(error)) => log::warn!("cannot lock {path:?}: {error}"),
-        }
         let mut part = Part {
+            file: open_alone(&path)?,
             path,
-            file,
             hash: Context::new(&SHA256),
             length: 0,
         };
@@ -111,9 +98,32 @@ impl Part {
         }
         // Without it a power cut could leave the name and the mark, but not the contents.
         file.sync_all().map_err(LlmError::File)?;
-        drop(file);
+        // Still locked, or `remove` could be faster.
         fs::rename(&path, target).map_err(LlmError::File)?;
         fs::write(mark(target), hash).map_err(LlmError::File)
+    }
+}
+
+/// Opens or creates the part and keeps other copies of the app away from it.
+fn open_alone(path: &Path) -> Result<File, LlmError> {
+    loop {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(LlmError::File)?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(LlmError::Busy),
+            // Some file systems have no locks.
+            Err(TryLockError::Error(error)) => log::warn!("cannot lock {path:?}: {error}"),
+        }
+        // `remove` may have been faster than the lock.
+        if path.exists() {
+            return Ok(file);
+        }
     }
 }
 
@@ -125,21 +135,25 @@ pub fn mark(target: &Path) -> PathBuf {
 /// Deletes every file that a download may leave. The part stays when another
 /// copy of the app is writing it.
 pub fn remove(target: &Path) -> io::Result<()> {
-    delete(target)?;
-    delete(&mark(target))?;
+    unless_missing(fs::remove_file(target))?;
+    unless_missing(fs::remove_file(mark(target)))?;
     let path = with_ending(target, "part");
     // Holds the lock until the part is gone.
     let part = File::open(&path);
-    let is_in_use = |it: &File| matches!(it.try_lock(), Err(TryLockError::WouldBlock));
-    if part.as_ref().is_ok_and(is_in_use) {
+    let is_in_use = match &part {
+        Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
+        // If there is one a moment later, it is somebody else's.
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if is_in_use {
         return Ok(());
     }
-    delete(&path)
+    unless_missing(fs::remove_file(path))
 }
 
-/// Not being there is as good as deleted.
-fn delete(path: &Path) -> io::Result<()> {
-    fs::remove_file(path).or_else(|error| match error.kind() {
+/// Another copy of the app may have been faster.
+fn unless_missing(result: io::Result<()>) -> io::Result<()> {
+    result.or_else(|error| match error.kind() {
         ErrorKind::NotFound => Ok(()),
         _ => Err(error),
     })

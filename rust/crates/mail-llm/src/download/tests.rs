@@ -464,6 +464,38 @@ fn removing_spares_what_another_app_is_downloading() {
     assert_installed(&folder, &model, content);
 }
 
+/// The lock has to be there from the first moment of the file to its last.
+#[test]
+fn no_moment_is_bad_for_a_delete_by_another_app() {
+    let content = &content()[..10_000];
+    let server = Server::start(content, &[Answer::Good]);
+    let (folder, model) = (Folder::new(), model(server.url, content));
+    let (deletes, is_over) = (AtomicU32::new(0), AtomicBool::new(false));
+    let download = |_| {
+        // One that began under the last download may end first: only with files
+        // as small as this one would it still be there for the next.
+        let before = deletes.load(Ordering::Relaxed);
+        while deletes.load(Ordering::Relaxed) == before {
+            thread::yield_now();
+        }
+        run(&folder, &model).err()
+    };
+    let errors: Vec<LlmError> = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !is_over.load(Ordering::Relaxed) {
+                remove(&folder.0, &model).unwrap();
+                deletes.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        // The other one also holds the lock for the moment in which it deletes.
+        let errors = (0..300).filter_map(download);
+        let errors = errors.filter(|it| !matches!(it, LlmError::Busy)).collect();
+        is_over.store(true, Ordering::Relaxed);
+        errors
+    });
+    assert!(errors.is_empty(), "{} errors: {errors:?}", errors.len());
+}
+
 #[test]
 fn removing_leaves_nothing_behind() {
     let content = content();
