@@ -65,7 +65,7 @@ fn a_page_keeps_the_keyboard_that_the_window_lost_to_it() {
         assert_eq!(accents(&window), marks);
     }
     key(&mut window, Key::ArrowDown);
-    assert_eq!(outside.take_calls(), [Call::Focus]);
+    assert_eq!(outside.take_calls(), [Call::Focus, Call::RepeatKey]);
 }
 
 /// The rectangles in the colour of the ring.
