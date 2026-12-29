@@ -204,6 +204,34 @@ fn a_popup_or_modal_over_the_page_hides_it_without_a_reload() {
 }
 
 #[test]
+fn a_page_that_had_the_keyboard_gets_it_back_with_its_place() {
+    let outside = Outside::default();
+    let cover = Rc::new(Cell::new(Cover::Nothing));
+    let (shell, shared) = (outside.shell(), Rc::clone(&cover));
+    let mut window = Harness::builder()
+        .with_size([WIDTH, HEIGHT])
+        .build_eframe(|cc| Covered {
+            window: MailWindow::new(cc, shell),
+            cover: shared,
+        });
+    window.get_by_label_contains(NEWSLETTER).focus();
+    window.run();
+    window.key_press(egui::Key::Enter);
+    window.run();
+    let calls = outside.take_calls();
+    let [Call::Load(_), Call::Place(area), Call::Focus] = calls[..] else {
+        panic!("{calls:?}");
+    };
+
+    cover.set(Cover::PopupAt(area.rect.center()));
+    window.run();
+    assert_eq!(outside.take_calls(), [Call::Hide]);
+    cover.set(Cover::Nothing);
+    window.run();
+    assert_eq!(outside.take_calls(), [Call::Place(area), Call::Focus]);
+}
+
+#[test]
 fn a_followed_link_reaches_the_system_only_escaped_and_with_an_allowed_scheme() {
     let (mut window, outside) = setup(PHONE).open();
     open(&mut window, NEWSLETTER);

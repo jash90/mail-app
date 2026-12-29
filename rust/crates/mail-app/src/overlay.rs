@@ -2,7 +2,7 @@
 
 use crate::{WebArea, WebView};
 use egui::emath::GuiRounding as _;
-use egui::{Order, Rect};
+use egui::{FocusDirection, Order, Rect};
 use mail_kernel::html::{LinkTarget, PageMessage, thread_page};
 use std::rc::Rc;
 
@@ -29,12 +29,19 @@ pub struct Slot {
     pub page: Page,
     /// In points of egui.
     pub rect: Rect,
+    /// The keyboard is meant for the page.
+    pub has_keyboard: bool,
+    /// egui got a key that was meant for the page, so it is not there.
+    pub missed_key: bool,
 }
 
 pub struct Overlay {
     web_view: Option<Box<dyn WebView>>,
     page: Option<Page>,
     area: Option<WebArea>,
+    has_keyboard: bool,
+    /// The user walked out of the page with Tab, and egui goes on in this frame.
+    is_left: bool,
 }
 
 impl Overlay {
@@ -43,6 +50,8 @@ impl Overlay {
             web_view,
             page: None,
             area: None,
+            has_keyboard: false,
+            is_left: false,
         }
     }
 
@@ -65,6 +74,9 @@ impl Overlay {
             .as_ref()
             .filter(|slot| slot.rect.is_positive() && !is_covered(ctx, slot.rect))
             .map(|slot| web_area(ctx, slot.rect));
+        let is_meant = slot.as_ref().is_some_and(|slot| slot.has_keyboard);
+        let missed_key = slot.as_ref().is_some_and(|slot| slot.missed_key);
+        let has_keyboard = is_meant && area.is_some() && !self.is_left;
         let page = slot.map(|slot| slot.page);
 
         if area.is_none() && self.area.is_some() {
@@ -76,8 +88,24 @@ impl Overlay {
         if area.is_some() && area != self.area {
             web_view.place(area);
         }
+        if has_keyboard && (missed_key || !self.has_keyboard) {
+            web_view.focus();
+        }
+        // A screen reader gave it to a control
+        let is_taken = !is_meant && ctx.memory(|memory| memory.focused().is_some());
+        if is_taken && self.has_keyboard && area.is_some() {
+            web_view.unfocus();
+        }
         self.page = page;
         self.area = area;
+        self.has_keyboard = has_keyboard;
+    }
+
+    /// Which way the user walked out of the page with Tab. Asked for in every frame.
+    pub fn take_exit(&mut self) -> Option<FocusDirection> {
+        let exit = self.web_view.as_mut()?.take_exit();
+        self.is_left = exit.is_some();
+        exit
     }
 
     pub fn take_links(&mut self) -> Vec<String> {

@@ -1,12 +1,15 @@
 //! The card of the language model: a tap downloads it, holding it deletes it.
 
-use super::press;
+use super::press::{self, HOLD};
 use crate::theme::{
     self, BLUE_400, BLUE_500, NORMAL, SEMIBOLD, SM, XS, ZINC_400, ZINC_500, ZINC_700, ZINC_800,
     ZINC_900,
 };
 use egui::accesskit::{Action, Role};
-use egui::{Color32, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    Color32, Key, PointerButton, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2,
+    vec2,
+};
 use mail_app_core::LocalModel;
 use std::time::Duration;
 
@@ -17,9 +20,6 @@ const BORDER: f32 = 2.0;
 const PADDING: f32 = 12.0;
 const RADIUS: f32 = 12.0;
 const BAR: egui::Vec2 = vec2(80.0, 4.0);
-
-/// How long a press has to last to count as holding, in seconds.
-const HOLD: f64 = 0.5;
 
 pub struct Pressed {
     pub is_tapped: bool,
@@ -75,10 +75,7 @@ pub fn show(ui: &mut Ui, model: &LocalModel) -> Pressed {
     painter.galley(content.min + vec2(0.0, SM.1), size, ZINC_500);
     press::ring_around(ui, &response, rect, RADIUS);
 
-    Pressed {
-        is_tapped: response.clicked(),
-        is_held: is_held(ui, &response),
-    }
+    pressed(ui, &response)
 }
 
 /// The percentage above a bar, at the right of the card.
@@ -107,23 +104,34 @@ fn show_progress(ui: &Ui, content: Rect, progress: f32, percent: &str) {
     });
 }
 
-fn is_held(ui: &Ui, response: &Response) -> bool {
+/// Holding is no tap, and it is told once, however long it lasts.
+fn pressed(ui: &Ui, response: &Response) -> Pressed {
+    let is_released = response.clicked_by(PointerButton::Primary);
+    let is_down = response.is_pointer_button_down_on();
+    let left = HOLD - press::duration(ui);
+    if is_down && left > 0.0 {
+        ui.request_repaint_after(Duration::from_secs_f64(left));
+    }
+    // A release can be the first that is seen of it, when a frame was late
+    let is_long = (is_down || is_released) && left <= 0.0;
+    let start = press::start(ui);
+    let is_new = is_long
+        && ui.data_mut(|data| {
+            let told: &mut Option<f64> = data.get_temp_mut_or_default(response.id);
+            told.replace(start) != Some(start)
+        });
+    Pressed {
+        is_tapped: press::is_pressed(ui, response) && !(is_released && is_long),
+        is_held: is_new || response.secondary_clicked() || is_asked_to_delete(ui, response),
+    }
+}
+
+/// The ways to delete without a pointer.
+fn is_asked_to_delete(ui: &Ui, response: &Response) -> bool {
     let has_focus = response.has_focus();
-    let is_asked = ui.input(|input| {
+    ui.input(|input| {
         let delete = input.key_pressed(Key::Delete) || input.key_pressed(Key::Backspace);
         (has_focus && delete)
             || input.has_accesskit_action_request(response.id, Action::ShowContextMenu)
-    });
-    if is_asked || response.secondary_clicked() {
-        return true;
-    }
-    if !response.is_pointer_button_down_on() {
-        return false;
-    }
-    let since = ui.input(|input| Some(input.time - input.pointer.press_start_time()?));
-    let left = HOLD - since.unwrap_or(0.0);
-    if left > 0.0 {
-        ui.request_repaint_after(Duration::from_secs_f64(left));
-    }
-    left <= 0.0
+    })
 }

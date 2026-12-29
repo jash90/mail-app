@@ -30,7 +30,7 @@ pub fn show(ui: &Ui, rect: Rect, subject: &str, intents: &mut Vec<Intent>) {
     press::name(ui, &response, Role::Button, "Close");
     Icon::Close.paint(ui.painter(), close.center(), 24.0, Color32::WHITE);
     press::ring_within(ui, &response, close, CLOSE / 2.0);
-    if response.clicked() {
+    if press::is_pressed(ui, &response) {
         intents.push(Intent::CloseThread);
     }
 }

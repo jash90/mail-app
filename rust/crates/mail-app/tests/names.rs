@@ -8,10 +8,16 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mail_app_core::{Effect, Event};
 use support::*;
 
-/// The controls and headings of the window, in the order they are read.
+/// The controls, headings and mails of the window, in the order they are read.
 fn read(window: &Window) -> Vec<String> {
     let nodes = window.query_all_by(|node| {
-        let read = [Role::Button, Role::Tab, Role::Heading, Role::Dialog];
+        let read = [
+            Role::Button,
+            Role::Tab,
+            Role::Heading,
+            Role::Dialog,
+            Role::Document,
+        ];
         read.contains(&node.role())
     });
     let texts = nodes.map(|node| {
@@ -51,7 +57,8 @@ fn the_inbox() {
 fn a_thread() {
     let (mut window, _) = setup(PHONE).open();
     open(&mut window, "Zdjęcia z Mazur");
-    assert_eq!(read(&window), ["H1 Zdjęcia z Mazur 📸", "Button Close"]);
+    let expected = ["H1 Zdjęcia z Mazur 📸", "Button Close", "Document Messages"];
+    assert_eq!(read(&window), expected);
 }
 
 #[test]

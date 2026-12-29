@@ -23,7 +23,7 @@ pub fn show(ui: &mut Ui, rect: Rect, intents: &mut Vec<Intent>) {
         press::name(ui, &response, Role::Button, "Go back");
         ui.painter().galley(drawn.min, back, Color32::WHITE);
         press::ring_around(ui, &response, drawn, 4.0);
-        if response.clicked() {
+        if press::is_pressed(ui, &response) {
             intents.push(Intent::CloseThread);
         }
     });

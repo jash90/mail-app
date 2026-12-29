@@ -60,11 +60,3 @@ fn back_closes_what_is_on_top_and_then_belongs_to_the_system() {
     back(&mut window);
     assert!(!signals::can_go_back());
 }
-
-fn read_mailbox() -> mail_app_core::Mailbox {
-    let mut mailbox = mail_app_core::demo_mailbox(&clock());
-    for thread in &mut mailbox.threads {
-        thread.is_read = true;
-    }
-    mailbox
-}

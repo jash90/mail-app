@@ -5,6 +5,7 @@ use super::macos as platform;
 #[cfg(target_os = "windows")]
 use super::windows as platform;
 use crate::{WebArea, WebView};
+use egui::FocusDirection;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -16,12 +17,15 @@ use wry::{NewWindowResponse, PermissionResponse, WebContext, WebViewBuilder};
 const REST_AFTER_REVIVAL: Duration = Duration::from_secs(10);
 
 /// What the engine reports between two frames.
-struct Reports {
+pub struct Reports {
     ctx: egui::Context,
     /// Loads of our own that the engine still has to ask about.
     own_loads: Cell<u32>,
     links: RefCell<Vec<String>>,
     page_lost: Cell<bool>,
+    exit: Cell<Option<FocusDirection>>,
+    #[cfg(target_os = "macos")]
+    key_handed_on: Cell<bool>,
 }
 
 impl Reports {
@@ -51,6 +55,31 @@ impl Reports {
 
     fn lose_page(&self) {
         self.page_lost.set(true);
+        self.ctx.request_repaint();
+    }
+
+    /// Tab led out of the page.
+    pub fn walk_out(&self, direction: FocusDirection) {
+        self.exit.set(Some(direction));
+        self.ctx.request_repaint();
+    }
+
+    /// A click gave the page the keyboard. egui does not see it, and one of its
+    /// controls would go on to look as if it had it.
+    #[cfg(target_os = "macos")]
+    pub fn walk_in(&self) {
+        self.ctx.memory_mut(|memory| {
+            if let Some(control) = memory.focused() {
+                memory.surrender_focus(control);
+            }
+        });
+        self.ctx.request_repaint();
+    }
+
+    /// The page had no use for a key and gave it to egui, and the keyboard with it.
+    #[cfg(target_os = "macos")]
+    pub fn hand_on_key(&self) {
+        self.key_handed_on.set(true);
         self.ctx.request_repaint();
     }
 }
@@ -89,6 +118,9 @@ impl Desktop {
             own_loads: Cell::new(0),
             links: RefCell::default(),
             page_lost: Cell::new(false),
+            exit: Cell::new(None),
+            #[cfg(target_os = "macos")]
+            key_handed_on: Cell::new(false),
         });
         // Only Windows uses the folder. Without one it writes beside the program.
         let mut context = WebContext::new(Some(data_dir.join("web-view")));
@@ -114,9 +146,11 @@ impl Desktop {
         let view = builder.build_as_child(cc)?;
         #[cfg(target_os = "windows")]
         platform::on_lost_page(&view, move || process.lose_page())?;
+        #[cfg(target_os = "windows")]
+        platform::on_exit(&view, Rc::clone(&reports))?;
         Ok(Desktop {
             #[cfg(target_os = "macos")]
-            _events: platform::attach(&view),
+            _events: platform::attach(&view, &reports)?,
             view,
             page: String::new(),
             is_visible: false,
@@ -163,9 +197,28 @@ impl WebView for Desktop {
         }
     }
 
+    fn focus(&mut self) {
+        report(self.view.focus());
+    }
+
+    fn unfocus(&mut self) {
+        report(self.view.focus_parent());
+    }
+
+    fn take_exit(&mut self) -> Option<FocusDirection> {
+        let exit = self.reports.exit.take()?;
+        self.unfocus();
+        Some(exit)
+    }
+
     fn take_links(&mut self) -> Vec<String> {
         if self.reports.page_lost.take() {
             self.revive_page();
+        }
+        // The key has reached egui by now
+        #[cfg(target_os = "macos")]
+        if self.reports.key_handed_on.take() && self.is_visible {
+            report(self.view.focus());
         }
         // On Windows a click beside the page leaves the keyboard in it.
         #[cfg(target_os = "windows")]

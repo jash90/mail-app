@@ -1,19 +1,25 @@
 //! What wry leaves to the app on macOS: how the page moves with the window, who
 //! gets the keys, which cursor lies over it and how a screen reader finds it.
 
+use super::desktop::Reports;
 use block2::RcBlock;
+use egui::FocusDirection;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
-use objc2::{ClassType as _, MainThreadMarker, ffi, msg_send, sel};
+use objc2::{
+    ClassType as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, ffi,
+    msg_send, sel,
+};
 use objc2_app_kit::{
     NSApplication, NSAutoresizingMaskOptions, NSEvent, NSEventMask, NSEventModifierFlags,
-    NSEventType, NSWindow, NSWorkspace,
+    NSEventType, NSSelectionDirection, NSView, NSWindow, NSWorkspace,
 };
 use objc2_foundation::{
     NSArray, NSObjectProtocol as _, NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL,
 };
 use objc2_web_kit::{WKAudiovisualMediaTypes, WKWebViewConfiguration, WKWebsiteDataStore};
 use std::ptr::NonNull;
+use std::rc::Rc;
 use wry::{
     WebViewBuilder, WebViewBuilderExtDarwin as _, WebViewBuilderExtMacos as _,
     WebViewExtMacOS as _, WryWebView,
@@ -58,28 +64,96 @@ pub fn configure(
 }
 
 /// Fits the new view into the window of winit.
-pub fn attach(view: &wry::WebView) -> EventMonitor {
+pub fn attach(view: &wry::WebView, reports: &Rc<Reports>) -> wry::Result<EventMonitor> {
     // In a live resize egui is a frame behind. wry pins the page to the wrong
     // edge meanwhile, because the view of winit counts from the top.
     view.webview().setAutoresizingMask(
         NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
     );
     make_accessible(view);
-    EventMonitor::new(view)
+    let mtm = MainThreadMarker::new().ok_or(wry::Error::NotMainThread)?;
+    Edge::put_around(&view.webview(), Rc::clone(reports), mtm);
+    Ok(EventMonitor::new(view, Rc::clone(reports)))
+}
+
+define_class!(
+    /// An empty view before, after and below the page. WebKit gives the keyboard
+    /// to the next view of the window when Tab goes past the last link, and to
+    /// the one before when Shift+Tab goes past the first.
+    // SAFETY: NSView has no rules for its subclasses that this one breaks.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Rc<Reports>]
+    struct Edge;
+
+    impl Edge {
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(becomeFirstResponder))]
+        fn become_first_responder(&self) -> bool {
+            let direction = self.window().map(|it| it.keyViewSelectionDirection());
+            let is_back = direction == Some(NSSelectionDirection::SelectingPrevious);
+            self.ivars().walk_out(if is_back {
+                FocusDirection::Previous
+            } else {
+                FocusDirection::Next
+            });
+            true
+        }
+
+        /// WebKit passes on what it has no use for, such as an arrow at the end
+        /// of the page. Without this egui would use it for something else.
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            // Until egui has the keyboard back, what is typed goes up to it
+            if has_focus(self) {
+                // SAFETY: the method of the superclass, with its argument.
+                unsafe { msg_send![super(self), keyDown: event] }
+            }
+        }
+    }
+);
+
+impl Edge {
+    fn put_around(page: &WryWebView, reports: Rc<Reports>, mtm: MainThreadMarker) {
+        // SAFETY: the plain initialiser of a view. The links between the views
+        // do not keep them alive, but the view of winit does, and it holds both
+        // as long as the window is there.
+        unsafe {
+            let Some(below) = page.superview() else {
+                return;
+            };
+            let edge = Edge::alloc(mtm).set_ivars(reports);
+            let edge: Retained<Edge> = msg_send![super(edge), init];
+            below.addSubview(&edge);
+            page.setNextKeyView(Some(&edge));
+            edge.setNextKeyView(Some(page));
+            page.setNextResponder(Some(&edge));
+        }
+    }
 }
 
 /// Looks at the events of the app before its windows get them.
 pub struct EventMonitor(Option<Retained<AnyObject>>);
 
 impl EventMonitor {
-    fn new(view: &wry::WebView) -> EventMonitor {
+    fn new(view: &wry::WebView, reports: Rc<Reports>) -> EventMonitor {
         let page = view.webview();
         let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
             // SAFETY: AppKit passes a live event.
             let is_handled = match unsafe { event.as_ref() } {
-                event if event.r#type() == NSEventType::KeyDown => take_key(&page, event),
-                event => {
+                event if event.r#type() == NSEventType::KeyDown => take_key(&page, event, &reports),
+                event if event.r#type() == NSEventType::MouseMoved => {
                     choose_cursor(&page, event);
+                    false
+                }
+                event => {
+                    if is_over(&page, event) {
+                        reports.walk_in();
+                    }
                     false
                 }
             };
@@ -89,7 +163,7 @@ impl EventMonitor {
                 event.as_ptr()
             }
         });
-        let mask = NSEventMask::KeyDown | NSEventMask::MouseMoved;
+        let mask = NSEventMask::KeyDown | NSEventMask::MouseMoved | NSEventMask::LeftMouseDown;
         // SAFETY: the handler gives back the event it got or null.
         EventMonitor(unsafe {
             NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &handler)
@@ -115,8 +189,9 @@ const PAGE_KEYS: [u16; 11] = [36, 48, 49, 115, 116, 119, 121, 123, 124, 125, 126
 /// wry keeps shortcuts away from a child view, for the sake of the menu, and
 /// winit's menu has no Copy. It must not get one: AppKit then keeps Cmd+C and
 /// Cmd+V from the text fields of egui. WebKit also swallows what it has no use
-/// for, Escape for one, so any other key first gives the keyboard back to egui.
-fn take_key(page: &WryWebView, event: &NSEvent) -> bool {
+/// for, Escape for one, so any other key goes to egui, and the page is without
+/// the keyboard until the next frame.
+fn take_key(page: &WryWebView, event: &NSEvent, reports: &Reports) -> bool {
     if !has_focus(page) {
         return false;
     }
@@ -143,15 +218,26 @@ fn take_key(page: &WryWebView, event: &NSEvent) -> bool {
         let below = unsafe { page.superview() };
         if let (Some(window), Some(below)) = (page.window(), below) {
             window.makeFirstResponder(Some(&below));
+            reports.hand_on_key();
         }
     }
     false
 }
 
-fn has_focus(page: &WryWebView) -> bool {
-    page.window()
+fn has_focus(view: &NSView) -> bool {
+    view.window()
         .and_then(|window| window.firstResponder())
-        .is_some_and(|responder| std::ptr::addr_eq(&*responder, page))
+        .is_some_and(|responder| std::ptr::addr_eq(&*responder, view))
+}
+
+/// Whether a mouse event of this window lies over the page.
+fn is_over(page: &WryWebView, event: &NSEvent) -> bool {
+    let window = page.window().map(|window| window.windowNumber());
+    if window != Some(event.windowNumber()) || page.isHidden() {
+        return false;
+    }
+    let at = page.convertPoint_fromView(event.locationInWindow(), None);
+    page.mouse_inRect(at, page.bounds())
 }
 
 /// The view of winit covers the whole window with one cursor, and WebKit sets
@@ -165,8 +251,7 @@ fn choose_cursor(page: &WryWebView, event: &NSEvent) {
     if event.windowNumber() != window.windowNumber() {
         return;
     }
-    let at = page.convertPoint_fromView(event.locationInWindow(), None);
-    let is_over_page = !page.isHidden() && page.mouse_inRect(at, page.bounds());
+    let is_over_page = is_over(page, event);
     if is_over_page != window.areCursorRectsEnabled() {
         return;
     }

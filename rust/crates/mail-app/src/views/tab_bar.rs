@@ -37,7 +37,7 @@ pub fn show(ui: &mut Ui, rect: Rect, line: Rangef, selected: Tab, intents: &mut 
             let color = if is_selected { ACCENT } else { INACTIVE };
             icon.paint(ui.painter(), place.center(), 25.0, color);
             press::ring_within(ui, &response, place.shrink(4.0), 8.0);
-            if response.clicked() {
+            if press::is_pressed(ui, &response) {
                 intents.push(Intent::SelectTab(tab));
             }
         }

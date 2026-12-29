@@ -35,9 +35,13 @@ type Job = Box<dyn FnOnce(&mut Stage) + Send>;
 pub struct Stage {
     pub view: Box<dyn WebView>,
     pub links: Vec<String>,
+    /// Where Tab led out of the page.
+    pub exits: Vec<egui::FocusDirection>,
     /// A text field of egui, and everything egui was told.
     pub field: String,
     pub told: Vec<egui::Event>,
+    /// The control of egui that has the keyboard.
+    pub focused: Option<egui::Id>,
     pub window: Retained<NSWindow>,
     pub page: Retained<WKWebView>,
     jobs: Receiver<Job>,
@@ -66,8 +70,10 @@ impl Stage {
         let stage = Stage {
             view,
             links: Vec::new(),
+            exits: Vec::new(),
             field: String::new(),
             told: Vec::new(),
+            focused: None,
             window: below.window().expect("a window"),
             page,
             jobs,
@@ -91,10 +97,21 @@ impl Stage {
         }
     }
 
+    /// Whether the page has the keyboard.
     pub fn has_focus(&self) -> bool {
         self.window
             .firstResponder()
             .is_some_and(|view| std::ptr::addr_eq(&*view, &*self.page))
+    }
+
+    /// Whether the view of winit has it.
+    pub fn egui_has_focus(&self) -> bool {
+        // SAFETY: the view is alive.
+        let below = unsafe { self.page.superview() };
+        let first = self.window.firstResponder();
+        first
+            .zip(below)
+            .is_some_and(|(first, below)| std::ptr::addr_eq(&*first, &*below))
     }
 
     /// From points below the title bar to the coordinates of the window.
@@ -155,7 +172,7 @@ impl Stage {
         self.post(&NSEvent::eventWithCGEvent(&event).expect("an event of AppKit"));
     }
 
-    fn key(&self, characters: &str, code: u16, flags: NSEventModifierFlags) {
+    pub fn key(&self, characters: &str, code: u16, flags: NSEventModifierFlags) {
         let characters = NSString::from_str(characters);
         for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
             let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
@@ -171,6 +188,7 @@ impl eframe::App for Stage {
     // Runs also while the window is hidden behind others.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.links.append(&mut self.view.take_links());
+        self.exits.extend(self.view.take_exit());
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
             ctx.request_repaint();
@@ -185,6 +203,7 @@ impl eframe::App for Stage {
             ui.text_edit_singleline(&mut self.field);
         });
         self.told.extend(ui.input(|input| input.events.clone()));
+        self.focused = ui.memory(|memory| memory.focused());
     }
 }
 

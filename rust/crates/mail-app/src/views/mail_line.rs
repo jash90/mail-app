@@ -5,9 +5,11 @@ use crate::theme::{
     self, BASE, BOLD, HOVERED, INDIGO_400, MEDIUM, NORMAL, SM, Size, XS, ZINC_300, ZINC_400,
     ZINC_800, ZINC_900,
 };
-use egui::accesskit::Role;
+use egui::accesskit::{Action, Role};
 use egui::text::LayoutJob;
-use egui::{Color32, Id, Pos2, Rect, Response, Ui, pos2, vec2};
+use egui::{Color32, Id, Pos2, Rect, Response, Sense, Ui, pos2, vec2};
+use mail_app_core::Inbox;
+use mail_kernel::mail_rows::MailRow;
 
 /// A border of one point, then 56 points for the two lines of text.
 pub const HEIGHT: f32 = 57.0;
@@ -25,6 +27,8 @@ pub struct MailLine<'a> {
     /// Its thread stands beside the list.
     pub is_open: bool,
     pub bundle: Option<Bundle>,
+    /// Tab leads to one line only, the arrows to the others.
+    pub is_tab_stop: bool,
 }
 
 /// What a line for several mails says more.
@@ -33,13 +37,57 @@ pub struct Bundle {
     pub is_open: bool,
 }
 
-impl MailLine<'_> {
+impl<'a> MailLine<'a> {
+    /// What stands in a row. A day is no line.
+    pub fn of(row: &'a MailRow, inbox: &'a Inbox) -> Option<MailLine<'a>> {
+        let (sender, time, needs_user, is_nested, bundle) = match row {
+            MailRow::Day { .. } => return None,
+            MailRow::Mail {
+                name,
+                time,
+                needs_user,
+                is_nested,
+                ..
+            } => (name, time, *needs_user, *is_nested, None),
+            MailRow::Bundle {
+                name,
+                time,
+                threads,
+                is_open,
+                ..
+            } => {
+                let count = threads.len();
+                let is_open = *is_open;
+                (name, time, false, false, Some(Bundle { count, is_open }))
+            }
+        };
+        Some(MailLine {
+            sender,
+            subject: inbox.subject(row),
+            time,
+            is_unread: inbox.is_unread(row),
+            needs_user,
+            is_nested,
+            is_open: false,
+            bundle,
+            is_tab_stop: false,
+        })
+    }
+
     pub fn show(&self, ui: &Ui, rect: Rect, id: Id) -> Response {
-        let response = press::sense(ui, rect, id);
+        let sense = if self.is_tab_stop {
+            Sense::click()
+        } else {
+            Sense::CLICK
+        };
+        let response = press::sense_as(ui, rect, id, sense);
         press::name(ui, &response, Role::Button, &self.name());
-        if let Some(bundle) = &self.bundle {
-            ui.accesskit_node_builder(id, |node| node.set_expanded(bundle.is_open));
-        }
+        ui.accesskit_node_builder(id, |node| {
+            node.add_action(Action::Focus);
+            if let Some(bundle) = &self.bundle {
+                node.set_expanded(bundle.is_open);
+            }
+        });
         if ui.is_rect_visible(rect) {
             self.paint(ui, rect, &response);
         }
@@ -158,6 +206,7 @@ mod tests {
                 is_nested: false,
                 is_open: false,
                 bundle: None,
+                is_tab_stop: true,
             };
             let rect = Rect::from_min_size(Pos2::ZERO, vec2(400.0, HEIGHT));
             line.show(ui, rect, ui.scope_id().with("line"));

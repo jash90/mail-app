@@ -8,6 +8,9 @@ use egui::{Align, Label, Layout, Ui, Vec2, vec2};
 /// Free space above, which puts the text a bit below the middle.
 const TOP: f32 = 128.0;
 
+/// The least space to what follows.
+const BOTTOM: f32 = 16.0;
+
 const CHECK: f32 = 32.0;
 const SPINNER: f32 = 36.0;
 
@@ -37,11 +40,12 @@ pub fn nothing(ui: &mut Ui, height: f32) {
 
 /// Centers the content in this height, but for the space above it.
 fn centered(ui: &mut Ui, height: f32, content: f32, add: impl FnOnce(&mut Ui)) {
-    let height = height.max(TOP + content);
+    let height = height.max(TOP + content + BOTTOM);
+    let below = ((height - TOP - content) / 2.0).max(BOTTOM);
     let size = vec2(ui.available_width(), height);
     ui.allocate_ui_with_layout(size, Layout::top_down(Align::Center), |ui| {
         ui.set_min_size(size);
-        ui.add_space(TOP + (height - TOP - content) / 2.0);
+        ui.add_space(height - content - below);
         add(ui);
     });
 }

@@ -1,7 +1,7 @@
 //! The shared window: runs the app, its screens, its work and the web view.
 
 use crate::overlay::Overlay;
-use crate::views::Screens;
+use crate::views::{self, Screens};
 use crate::worker::{self, ModelWorker};
 use crate::{Shell, clock, signals, theme};
 use egui::{Color32, UiBuilder};
@@ -37,6 +37,7 @@ impl MailWindow {
         clock: Box<dyn Fn() -> Clock>,
     ) -> MailWindow {
         theme::apply(&cc.egui_ctx);
+        views::configure(&cc.egui_ctx);
         signals::connect(&cc.egui_ctx);
         let (app, effects) = App::new(mailbox, models::DEFAULT_MODEL, &clock());
         let mut window = MailWindow {
@@ -63,9 +64,13 @@ impl MailWindow {
     }
 
     fn handle(&mut self, intent: Intent, clock: &Clock) {
+        let opens_thread = matches!(intent, Intent::OpenThread(_));
         let closes_thread = intent == Intent::CloseThread;
         let effects = self.app.handle(intent, clock);
         self.run(effects);
+        if opens_thread {
+            self.screens.thread_opened();
+        }
         if closes_thread {
             self.screens.thread_closed();
         }
@@ -91,6 +96,9 @@ impl eframe::App for MailWindow {
             && let Some(intent) = self.screens.back(&self.app)
         {
             self.handle(intent, &clock);
+        }
+        if let Some(direction) = self.overlay.take_exit() {
+            self.screens.mail_left(&ctx, direction);
         }
 
         // The colour of the page: it shows until the web view has painted

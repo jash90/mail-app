@@ -1,8 +1,9 @@
 //! The checks, in the order in which they run.
 
-use crate::stage::{HEADER, Remote, copied, move_pointer, pause, pointer, wait};
+mod keyboard;
+
+use crate::stage::{HEADER, Remote, move_pointer, pause, pointer, wait};
 use mail_kernel::html::{LinkTarget, PageMessage, thread_page};
-use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::NSSize;
 use objc2_web_kit::WKAudiovisualMediaTypes;
 
@@ -29,11 +30,6 @@ const PLAIN_TEXT: PageMessage<'static> = PageMessage {
     ..NEWSLETTER
 };
 
-const NO_KEYS: NSEventModifierFlags = NSEventModifierFlags::empty();
-const COMMAND: NSEventModifierFlags = NSEventModifierFlags::Command;
-/// The text field in the header.
-const FIELD: [f64; 2] = [200.0, 10.0];
-
 struct Checks<'a> {
     remote: &'a Remote,
     pictures: Option<String>,
@@ -52,6 +48,9 @@ pub fn run(remote: &Remote) -> i32 {
     checks.wheel();
     checks.links();
     checks.keyboard();
+    checks.reading_keys();
+    checks.keys_for_egui();
+    checks.ways_in_and_out();
     if std::env::args().any(|argument| argument == "--pointer") {
         checks.cursor();
     }
@@ -179,85 +178,6 @@ impl Checks<'_> {
         self.js("a reload changes nothing", "boxes.length", "1");
         let links = take(self.remote);
         self.check("a reload is not a link", links.is_empty(), &links);
-    }
-
-    fn keyboard(&mut self) {
-        let hears = |remote: &Remote, key: egui::Key| {
-            remote.run(move |stage| {
-                std::mem::take(&mut stage.told).iter().any(|event| {
-                    matches!(event, egui::Event::Key { key: told, pressed: true, .. } if *told == key)
-                })
-            })
-        };
-        let has_focus = |remote: &Remote| remote.run(|stage| stage.has_focus());
-        let text = self.remote.center("mail(0).querySelector('p')");
-
-        self.remote.click(text);
-        let is_in_page = wait(|| has_focus(self.remote));
-        self.check(
-            "a click gives the page the keyboard",
-            is_in_page,
-            is_in_page,
-        );
-        self.remote.key(" ", 49, NO_KEYS);
-        let moved = self.remote.wait_js("scrollY > 100");
-        self.check("Space scrolls the page", moved, self.remote.js("scrollY"));
-
-        let text = copied(|| {
-            self.remote.key("a", 0, COMMAND);
-            self.remote.key("c", 8, COMMAND);
-        });
-        let is_whole = text.contains("Zimowy przegląd") && text.contains("Przykładowo");
-        self.check("Cmd+A and Cmd+C copy the mail", is_whole, text.len());
-
-        self.remote.js("getSelection().empty()");
-        self.remote.key("\t", 48, NO_KEYS);
-        self.remote.key("\r", 36, NO_KEYS);
-        let links = self.remote.run(|stage| std::mem::take(&mut stage.links));
-        self.check("Tab and Enter follow a link", links.len() == 1, &links);
-
-        hears(self.remote, egui::Key::Escape);
-        self.remote.key("+", 24, COMMAND);
-        let heard = hears(self.remote, egui::Key::Plus);
-        self.check("Cmd+Plus in the page is for egui", heard, heard);
-        self.remote.click([200.0, 400.0]);
-        wait(|| has_focus(self.remote));
-        self.remote.key("\u{1b}", 53, NO_KEYS);
-        let heard = hears(self.remote, egui::Key::Escape);
-        self.check("Escape in the page is for egui", heard, heard);
-
-        self.remote.click([200.0, 400.0]);
-        wait(|| has_focus(self.remote));
-        self.remote.click(FIELD);
-        let is_back = wait(|| !has_focus(self.remote));
-        self.check("a click above takes the keyboard back", is_back, is_back);
-        self.remote.key("x", 7, NO_KEYS);
-        let text = copied(|| {
-            self.remote.key("a", 0, COMMAND);
-            self.remote.key("c", 8, COMMAND);
-            self.remote.key("v", 9, COMMAND);
-            self.remote.key("v", 9, COMMAND);
-        });
-        let field = self.remote.run(|stage| stage.field.clone());
-        self.check(
-            "egui keeps its own copy and paste",
-            text == "x" && field == "xx",
-            (text, field),
-        );
-
-        self.remote.click([200.0, 400.0]);
-        wait(|| has_focus(self.remote));
-        self.remote.run(|stage| stage.view.place(None));
-        let is_back = !has_focus(self.remote);
-        self.check("hiding takes the keyboard back", is_back, is_back);
-        self.remote.key("j", 38, NO_KEYS);
-        let heard = hears(self.remote, egui::Key::J);
-        self.check("egui hears a key after that", heard, heard);
-        self.remote.run(|stage| {
-            let area = stage.area();
-            stage.view.place(Some(area));
-        });
-        self.js("the page kept its place", "scrollY > 100", "true");
     }
 
     /// Takes the pointer of the user for two seconds, so only on demand. WebKit

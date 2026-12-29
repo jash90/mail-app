@@ -34,5 +34,5 @@ pub fn show(ui: &Ui, place: Rect, id: Id, word: &str, look: &Look) -> bool {
     let corner = place.center() - galley.size() / 2.0;
     ui.painter().galley(corner, galley, Color32::WHITE);
     press::ring_around(ui, &response, place, look.radius);
-    response.clicked()
+    press::is_pressed(ui, &response)
 }

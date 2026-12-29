@@ -8,6 +8,8 @@ mod finger;
 mod heading;
 mod inbox;
 mod inbox_header;
+mod keys;
+mod list_walk;
 mod mail_line;
 mod mail_list;
 mod message_line;
@@ -32,13 +34,18 @@ mod thread_text;
 use crate::overlay::Slot;
 use crate::theme::ZINC_800;
 use delete_dialog::Answer;
-use egui::{Id, Key, Modifiers, Rect, Ui};
+use egui::{Context, FocusDirection, Id, Key, Modifiers, Rangef, Rect, Ui};
+use keys::Step;
 use mail_app_core::{App, Intent, Tab, ThreadView};
 use mail_list::MailList;
 use thread::Thread;
 
+pub use press::configure;
+
 /// From this width on a thread stands beside the list.
 const WIDE: f32 = 840.0;
+
+const IS_PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 /// What the screens themselves remember between two frames.
 #[derive(Default)]
@@ -50,6 +57,13 @@ pub struct Screens {
     asks_to_delete: bool,
     /// What had the keyboard before the question, and gets it back.
     asked_from: Option<Id>,
+}
+
+/// The keys that walk or scroll, for the part of the window they are meant for.
+#[derive(Default)]
+struct Steps {
+    column: Vec<Step>,
+    thread: Vec<Step>,
 }
 
 impl Screens {
@@ -67,21 +81,24 @@ impl Screens {
         self.is_wide = area.width() >= WIDE;
         // It is looked for among all threads, so only once in a frame
         let thread = app.thread();
+        let width = (area.width() * 0.36).round().clamp(340.0, 420.0);
+        let (column, rest) = area.split_left_right_at_x(area.left() + width);
+        let steps = self.steps(ui, app.tab(), thread, column.x_range());
         let slot = if self.is_wide {
-            let width = (area.width() * 0.36).round().clamp(340.0, 420.0);
-            let (column, rest) = area.split_left_right_at_x(area.left() + width);
-            self.column(ui, column, app, thread, intents);
+            self.column(ui, column, app, thread, &steps.column, intents);
             let (line, rest) = rest.split_left_right_at_x(rest.left() + 1.0);
             // To the edges of the window, past what the system covers
             let line = Rect::from_x_y_ranges(line.x_range(), ui.viewport_rect().y_range());
             ui.painter().rect_filled(line, 0.0, ZINC_800);
-            self.thread.show(ui, rest, thread, shows_pages, intents)
+            self.thread
+                .show(ui, rest, thread, shows_pages, &steps.thread, intents)
         } else if matches!(thread, ThreadView::Closed) {
             self.thread.forget();
-            self.column(ui, area, app, thread, intents);
+            self.column(ui, area, app, thread, &steps.column, intents);
             None
         } else {
-            self.thread.show(ui, area, thread, shows_pages, intents)
+            self.thread
+                .show(ui, area, thread, shows_pages, &steps.thread, intents)
         };
 
         self.ask_to_delete(ui, app, intents);
@@ -119,9 +136,52 @@ impl Screens {
         !self.is_wide && is_reading(app)
     }
 
+    /// To be told after the app has opened a thread. Who opened it from the
+    /// keyboard goes on in it.
+    pub fn thread_opened(&mut self) {
+        self.thread.takes_keyboard = self.list.is_opened_by_key();
+    }
+
     /// To be told after the app has closed a thread.
     pub fn thread_closed(&mut self) {
         self.list.thread_closed();
+    }
+
+    /// To be told before a frame when the user walked out of a mail with Tab.
+    pub fn mail_left(&mut self, ctx: &Context, direction: FocusDirection) {
+        ctx.memory_mut(|memory| {
+            memory.request_focus(thread::mail_id());
+            memory.move_focus(direction);
+        });
+        // At the end of the window it goes on at the beginning, a frame later
+        ctx.request_repaint();
+    }
+
+    /// The part of the window that has the keyboard gets them, and if none has
+    /// it an open thread. A text field would have to come before both.
+    fn steps(&self, ui: &Ui, tab: Tab, thread: ThreadView<'_>, column: Rangef) -> Steps {
+        if self.asks_to_delete {
+            return Steps::default();
+        }
+        let focused = ui.memory(|memory| memory.focused());
+        let place = focused.and_then(|id| ui.read_response(id));
+        let is_for_thread = match place {
+            Some(place) if self.is_wide => !column.contains(place.rect.center().x),
+            _ => !matches!(thread, ThreadView::Closed),
+        };
+        // The space bar presses what has the keyboard, and opens a line
+        let turns_page = match focused {
+            Some(id) => id == thread::mail_id(),
+            None => is_for_thread || tab == Tab::Summary,
+        };
+        let steps = keys::take(ui, turns_page);
+        let mut all = Steps::default();
+        if is_for_thread {
+            all.thread = steps;
+        } else {
+            all.column = steps;
+        }
+        all
     }
 
     /// Whether there was one.
@@ -136,6 +196,7 @@ impl Screens {
         area: Rect,
         app: &App,
         thread: ThreadView<'_>,
+        steps: &[Step],
         intents: &mut Vec<Intent>,
     ) {
         let (tab, bar) = area.split_top_bottom_at_y(area.bottom() - tab_bar::HEIGHT);
@@ -144,12 +205,15 @@ impl Screens {
         if self.is_wide {
             line.max = area.right();
         }
-        // Before the list, which can be too long to walk through with Tab
+        // Before the list, which can be too long for a screen reader to walk through
         tab_bar::show(ui, bar, line, app.tab(), intents);
         match app.tab() {
-            Tab::Inbox => inbox::show(ui, tab, &mut self.list, app.inbox(), thread, intents),
+            Tab::Inbox => {
+                let inbox = app.inbox();
+                inbox::show(ui, tab, &mut self.list, inbox, thread, steps, intents);
+            }
             Tab::Summary => {
-                if summary::show(ui, tab, app, intents) && !self.asks_to_delete {
+                if summary::show(ui, tab, app, steps, intents) && !self.asks_to_delete {
                     self.asks_to_delete = true;
                     self.asked_from = ui.memory(|memory| memory.focused());
                 }

@@ -136,6 +136,18 @@ fn without_unread_mail_there_is_nothing_to_summarize() {
 }
 
 #[test]
+fn in_the_smallest_window_nothing_touches() {
+    for size in [[360.0, 480.0], [320.0, 480.0], [360.0, 520.0]] {
+        let (mut window, _) = summary_tab(size, unread(0));
+        window.run();
+        let below = window.get_by_label_contains("Dotknij aby pobrać").rect();
+        let above = "Unread inbox emails will appear here with AI summaries";
+        let above = window.get_by_label(above).rect();
+        assert!(below.top() - above.bottom() >= 16.0, "{above} {below}");
+    }
+}
+
+#[test]
 fn it_waits_until_it_is_known_whether_there_is_a_model() {
     let (mut window, outside) = setup(PHONE).open();
     select_tab(&mut window, "Summary");

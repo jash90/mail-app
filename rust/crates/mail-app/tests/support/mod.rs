@@ -4,15 +4,17 @@
 // Every test file uses another part of it
 #![allow(dead_code)]
 
+pub mod finger;
+
 use egui::accesskit::Role;
-use egui::{Color32, Shape};
+use egui::{Color32, FocusDirection, Key, Shape};
 use egui_kittest::kittest::{AccessKitNode, NodeT as _, Queryable as _};
 use egui_kittest::{Harness, HarnessBuilder, Node};
 use mail_app::worker::ModelWorker;
 use mail_app::{MailWindow, Shell, WebArea, WebView};
 use mail_app_core::{Effect, Event, Mailbox, demo_mailbox};
 use mail_kernel::dates::{Clock, DateFormat};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -36,6 +38,8 @@ pub enum Call {
     Load(String),
     Place(WebArea),
     Hide,
+    Focus,
+    Unfocus,
 }
 
 /// Everything around the window.
@@ -48,6 +52,7 @@ pub struct Outside {
     opened: Rc<RefCell<Vec<String>>>,
     effects: Rc<RefCell<Vec<Effect>>>,
     events: Rc<RefCell<Vec<Event>>>,
+    exit: Rc<Cell<Option<FocusDirection>>>,
 }
 
 impl WebView for Outside {
@@ -57,6 +62,15 @@ impl WebView for Outside {
     fn place(&mut self, area: Option<WebArea>) {
         let call = area.map_or(Call::Hide, Call::Place);
         self.calls.borrow_mut().push(call);
+    }
+    fn focus(&mut self) {
+        self.calls.borrow_mut().push(Call::Focus);
+    }
+    fn unfocus(&mut self) {
+        self.calls.borrow_mut().push(Call::Unfocus);
+    }
+    fn take_exit(&mut self) -> Option<FocusDirection> {
+        self.exit.take()
     }
     fn take_links(&mut self) -> Vec<String> {
         self.links.take()
@@ -103,6 +117,11 @@ impl Outside {
 
     pub fn take_opened(&self) -> Vec<String> {
         self.opened.take()
+    }
+
+    /// The user walks out of the page with Tab.
+    pub fn leave_page(&self, direction: FocusDirection) {
+        self.exit.set(Some(direction));
     }
 
     pub fn take_effects(&self) -> Vec<Effect> {
@@ -261,6 +280,64 @@ pub fn open(window: &mut Window, part: &str) {
 pub fn press(window: &mut Window, button: &str) {
     window.get_by_role_and_label(Role::Button, button).click();
     window.run_steps(4);
+}
+
+/// Presses a key and waits until the window is still.
+pub fn key(window: &mut Window, key: Key) {
+    window.key_press(key);
+    window.run();
+}
+
+/// The name of the control that has the keyboard.
+pub fn focused(window: &Window) -> Option<String> {
+    let mut nodes = window.query_all_by(|node| node.is_focused() && node.role() != Role::Window);
+    nodes.next().map(|node| name(&node.accesskit_node()))
+}
+
+/// The names of the lines of the demo mailbox, from top to bottom.
+pub fn demo_lines() -> Vec<String> {
+    let (window, _) = setup(TALL_PHONE).open();
+    let mut lines = list(&window);
+    lines.retain(|line| !line.starts_with('#'));
+    lines
+}
+
+/// The demo mailbox without unread mail.
+pub fn read_mailbox() -> Mailbox {
+    let mut mailbox = demo_mailbox(&clock());
+    for thread in &mut mailbox.threads {
+        thread.is_read = true;
+    }
+    mailbox
+}
+
+/// The Summary tab with nine summaries, or nine errors.
+pub fn finish_summaries(window: &mut Window, outside: &Outside, result: Result<&str, &str>) {
+    outside.report(Event::ModelChecked { installed: true });
+    window.run();
+    select_tab(window, "Summary");
+    for _ in 0..9 {
+        let job = outside.take_job();
+        let result = result.map(str::to_owned).map_err(str::to_owned);
+        outside.report(Event::SummaryFinished { job, result });
+        window.run_steps(3);
+    }
+    assert_eq!(outside.take_effects(), [Effect::ReleaseModel]);
+    window.run();
+}
+
+/// The rings around the control with the keyboard: rectangles with a line of
+/// two points and no colour of their own.
+pub fn rings(window: &Window) -> Vec<egui::Rect> {
+    let shapes = window.output().shapes.iter();
+    shapes
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == Color32::TRANSPARENT => {
+                Some(rect.rect)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Everything that is written in the window, buttons and headings included.

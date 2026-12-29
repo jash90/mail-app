@@ -9,7 +9,7 @@
 #[path = "../tests/support/mod.rs"]
 mod support;
 
-use egui::pos2;
+use egui::{Key, pos2};
 use egui_kittest::kittest::Queryable as _;
 use mail_app_core::{Event, Mailbox, demo_mailbox, models};
 use std::path::{Path, PathBuf};
@@ -78,11 +78,13 @@ impl Studio {
         window.run();
         self.take(&mut window, "list-hovered");
         window.remove_cursor();
-        for _ in 0..4 {
-            window.key_press(egui::Key::Tab);
+        for _ in 0..2 {
+            key(&mut window, Key::ArrowDown);
         }
-        window.run();
         self.take(&mut window, "list-focused");
+        key(&mut window, Key::Enter);
+        self.take(&mut window, "thread-focused");
+        key(&mut window, Key::Escape);
 
         let bundle = "Kurier Przykładowy, 2,";
         scroll_to(&mut window, bundle);

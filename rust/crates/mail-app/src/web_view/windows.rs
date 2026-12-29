@@ -1,7 +1,12 @@
 //! What wry leaves to the app on Windows.
 
-use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED;
-use webview2_com::ProcessFailedEventHandler;
+use super::desktop::Reports;
+use egui::FocusDirection;
+use std::rc::Rc;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+};
+use webview2_com::{MoveFocusRequestedEventHandler, ProcessFailedEventHandler};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, w};
@@ -37,5 +42,28 @@ pub fn on_lost_page(view: &wry::WebView, callback: impl Fn() + 'static) -> wry::
     }));
     // SAFETY: as above. The token would only serve to remove the handler.
     unsafe { view.webview().add_ProcessFailed(&handler, &mut 0) }?;
+    Ok(())
+}
+
+/// Tab went past the last link of the page, or Shift+Tab past the first.
+pub fn on_exit(view: &wry::WebView, reports: Rc<Reports>) -> wry::Result<()> {
+    let handler = MoveFocusRequestedEventHandler::create(Box::new(move |_, event| {
+        let mut reason = Default::default();
+        if let Some(event) = event {
+            // SAFETY: the pointer is valid for the call.
+            unsafe {
+                event.Reason(&mut reason)?;
+                event.SetHandled(true)?;
+            }
+        }
+        reports.walk_out(if reason == COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS {
+            FocusDirection::Previous
+        } else {
+            FocusDirection::Next
+        });
+        Ok(())
+    }));
+    // SAFETY: as above. The token would only serve to remove the handler.
+    unsafe { view.controller().add_MoveFocusRequested(&handler, &mut 0) }?;
     Ok(())
 }

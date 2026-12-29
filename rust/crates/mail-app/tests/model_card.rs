@@ -127,23 +127,97 @@ fn after_an_error_the_card_can_be_tapped_again() {
     assert!(window.query_by_label("Błąd pobierania").is_none());
 }
 
-/// Holds the pointer on the card for this many quarters of a second.
+/// Holds the pointer on the card for this many quarters of a second, one or
+/// more. A frame takes one.
 fn hold(window: &mut Window, quarters: usize) {
     let at = card(window).rect().center();
     window.hover_at(at);
     window.drag_at(at);
-    window.run_steps(2 + quarters);
+    window.run_steps(quarters);
     window.drop_at(at);
     window.run();
 }
 
 #[test]
+fn holding_the_card_never_downloads_the_model() {
+    let (mut window, outside) = model_tab(false);
+    for quarters in [2, 3, 4, 12] {
+        hold(&mut window, quarters);
+        assert_eq!(outside.take_effects(), [], "{quarters} quarters");
+        assert!(window.query_by_label(QUESTION).is_none());
+    }
+    hold(&mut window, 1);
+    assert_eq!(outside.take_effects(), [Effect::DownloadModel]);
+}
+
+/// The pointer may stay down as long as it likes.
+#[test]
+fn holding_the_card_asks_only_once() {
+    let (mut window, outside) = model_tab(true);
+    let at = card(&window).rect().center();
+    window.hover_at(at);
+    window.drag_at(at);
+    window.run_steps(4);
+    window.get_by_label(QUESTION);
+    window.key_press(egui::Key::Escape);
+    window.run_steps(12);
+    assert!(window.query_by_label(QUESTION).is_none());
+    window.drop_at(at);
+    window.run();
+    assert!(window.query_by_label(QUESTION).is_none());
+    assert_eq!(outside.take_effects(), []);
+
+    hold(&mut window, 4);
+    window.get_by_label(QUESTION);
+}
+
+/// Nothing moves under a finger that holds, so nothing else would draw a frame.
+#[test]
+fn the_window_wakes_up_when_a_hold_is_long_enough() {
+    let (mut window, outside) = setup(PHONE)
+        .with_mailbox(mail_app_core::Mailbox::default())
+        .configure(|builder| builder.with_step_dt(0.1))
+        .open();
+    outside.report(Event::ModelChecked { installed: true });
+    window.run();
+    select_tab(&mut window, "Summary");
+    window.run();
+    let at = card(&window).rect().center();
+    window.hover_at(at);
+    window.drag_at(at);
+    // The press, the frame that follows every event, and a quiet one
+    window.run_steps(3);
+    let root = &window.output().viewport_output[&egui::ViewportId::ROOT];
+    let delay = root.repaint_delay.as_secs_f32();
+    assert!((0.2..=0.3).contains(&delay), "{delay}");
+}
+
+/// The model needs the processor, so a frame can be late.
+#[test]
+fn a_hold_counts_when_no_frame_fell_into_it() {
+    let (mut window, outside) = setup(PHONE)
+        .with_mailbox(mail_app_core::Mailbox::default())
+        .configure(|builder| builder.with_step_dt(0.6))
+        .open();
+    outside.report(Event::ModelChecked { installed: true });
+    window.run();
+    select_tab(&mut window, "Summary");
+    window.run();
+    let at = card(&window).rect().center();
+    window.hover_at(at);
+    window.drag_at(at);
+    window.drop_at(at);
+    window.run();
+    window.get_by_label(QUESTION);
+}
+
+#[test]
 fn holding_the_card_asks_and_no_keeps_the_model() {
     let (mut window, outside) = model_tab(true);
-    hold(&mut window, 0);
+    hold(&mut window, 1);
     assert!(window.query_by_label(QUESTION).is_none(), "that was a tap");
 
-    hold(&mut window, 2);
+    hold(&mut window, 4);
     window.get_by_role_and_label(Role::Dialog, "Usuń model");
     window.get_by_label(QUESTION);
     press(&mut window, "Anuluj");
@@ -204,7 +278,7 @@ fn the_question_hides_the_open_mail_without_a_reload() {
 fn only_a_model_at_rest_can_be_deleted() {
     // Not there
     let (mut window, _) = model_tab(false);
-    hold(&mut window, 2);
+    hold(&mut window, 4);
     assert!(window.query_by_label(QUESTION).is_none());
 
     // Writing

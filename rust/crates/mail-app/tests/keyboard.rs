@@ -1,18 +1,13 @@
-//! Keyboard and mouse on the desktop.
+//! Keyboard and mouse on the desktop. The keys that walk and scroll have tests
+//! of their own, `list_keys` and `reading_keys`.
 
 mod support;
 
 use egui::accesskit::Role;
-use egui::{Color32, CursorIcon, Key, Modifiers, Shape};
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui::{Color32, CursorIcon, Key, Shape};
+use egui_kittest::kittest::Queryable as _;
 use mail_app_core::{Effect, Event};
 use support::*;
-
-/// The name of the control that has the keyboard.
-fn focused(window: &Window) -> Option<String> {
-    let mut nodes = window.query_all_by(|node| node.is_focused() && node.role() != Role::Window);
-    nodes.next().map(|node| name(&node.accesskit_node()))
-}
 
 fn tab(window: &mut Window) -> String {
     window.key_press(Key::Tab);
@@ -31,71 +26,6 @@ fn walk(window: &mut Window) -> Vec<String> {
         }
         names.push(next);
     }
-}
-
-#[test]
-fn tab_walks_through_the_tabs_and_the_whole_list() {
-    let (mut window, _) = setup(DESKTOP).open();
-    let names = walk(&mut window);
-    assert_eq!(names[..2], ["Inbox", "Summary"]);
-    // 33 mails, two of them in one line
-    assert_eq!(names.len(), 2 + 32);
-    assert!(names.last().unwrap().contains("Faktura VAT nr FT/0097"));
-}
-
-#[test]
-fn a_line_that_gets_the_keyboard_comes_into_sight() {
-    let (mut window, _) = setup([393.0, 480.0]).open();
-    for _ in 0..34 {
-        tab(&mut window);
-        let node = window.query_by(|node| node.is_focused() && node.role() == Role::Button);
-        if let Some(line) = node {
-            let rect = line.rect();
-            assert!(rect.top() >= 116.0 - 0.1, "{rect:?}");
-            assert!(rect.bottom() <= 480.0 - 49.0 + 0.1, "{rect:?}");
-        }
-    }
-
-    // And back again
-    for _ in 0..10 {
-        window.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
-        window.run_steps(4);
-        let line = window.get_by(|node| node.is_focused() && node.role() == Role::Button);
-        assert!(line.rect().top() >= 116.0 - 0.1);
-    }
-}
-
-#[test]
-fn enter_opens_a_mail_and_escape_goes_back_to_its_line() {
-    for size in [PHONE, DESKTOP] {
-        let (mut window, _) = setup(size).open();
-        for _ in 0..4 {
-            tab(&mut window);
-        }
-        let line = focused(&window).unwrap();
-        assert!(line.contains("Code review"));
-        window.key_press(Key::Enter);
-        window.run();
-        window.get_by_role_and_label(Role::Heading, "Code review: moduł płatności");
-
-        window.key_press(Key::Escape);
-        window.run();
-        assert!(window.query_by_label("Close").is_none());
-        assert_eq!(focused(&window), Some(line));
-    }
-}
-
-#[test]
-fn space_opens_a_bundle_and_the_arrows_move_along_the_list() {
-    let (mut window, _) = setup(TALL_PHONE).open();
-    line(&window, "Kurier Przykładowy, 2,").focus();
-    window.run();
-    window.key_press(Key::Space);
-    window.run();
-    window.key_press(Key::ArrowDown);
-    window.run();
-    let nested = "Kurier Przykładowy, Paczka czeka w automacie paczkowym, 14:03";
-    assert_eq!(focused(&window).as_deref(), Some(nested));
 }
 
 #[test]
@@ -154,29 +84,6 @@ fn escape_closes_the_question_before_the_thread() {
     assert!(window.query_by_label("Close").is_none());
     let taken = outside.take_effects();
     assert!(!taken.contains(&Effect::DeleteModel), "{taken:?}");
-}
-
-/// The demo mailbox without unread mail.
-fn read_mailbox() -> mail_app_core::Mailbox {
-    let mut mailbox = mail_app_core::demo_mailbox(&clock());
-    for thread in &mut mailbox.threads {
-        thread.is_read = true;
-    }
-    mailbox
-}
-
-/// The rings around the control with the keyboard: rectangles with a line of
-/// two points and no colour of their own.
-fn rings(window: &Window) -> Vec<egui::Rect> {
-    let shapes = window.output().shapes.iter();
-    shapes
-        .filter_map(|clipped| match &clipped.shape {
-            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == Color32::TRANSPARENT => {
-                Some(rect.rect)
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]

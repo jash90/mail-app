@@ -1,5 +1,6 @@
 //! What a platform gives to the shared window.
 
+use egui::FocusDirection;
 use std::path::PathBuf;
 
 pub struct Shell {
@@ -28,8 +29,23 @@ pub trait WebView {
     fn place(&mut self, area: Option<WebArea>);
 
     /// Gives the keyboard to the page that is shown, so that it can be read
-    /// without a pointer. `place(None)` gives it back. Phones have none to give.
+    /// without a pointer. Called when the page is placed, never for a hidden
+    /// one. `place(None)` gives the keyboard back. Phones have none to give.
+    ///
+    /// The page then keeps the keyboard, but keys that it has no use for, Escape
+    /// above all, should still reach egui.
     fn focus(&mut self) {}
+
+    /// Gives the keyboard back to egui while the page stays in sight.
+    fn unfocus(&mut self) {}
+
+    /// Which way the user left the page with Tab since the last call: past its
+    /// last link (`Next`) or before its first (`Previous`). The keyboard is with
+    /// egui again by then, and a repaint is requested. A platform that cannot
+    /// tell says nothing, and it takes one more Tab to go on from there.
+    fn take_exit(&mut self) -> Option<FocusDirection> {
+        None
+    }
 
     /// The links the user followed, asked for in every frame. The navigation
     /// itself is cancelled, and a new link has to request a repaint.

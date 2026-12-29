@@ -1,5 +1,6 @@
 //! The Summary tab: the unread mail in a few words, and the model that finds them.
 
+use super::keys::Step;
 use super::{model_section, phase_banner, scroll, summary_card, summary_header, summary_status};
 use egui::{Frame, Id, Margin, Rect, Ui, UiBuilder};
 use mail_app_core::{App, Intent, ModelState, Phase};
@@ -13,7 +14,7 @@ const PADDING: Margin = Margin {
 };
 
 /// Returns whether the user wants to delete the model.
-pub fn show(ui: &mut Ui, rect: Rect, app: &App, intents: &mut Vec<Intent>) -> bool {
+pub fn show(ui: &mut Ui, rect: Rect, app: &App, steps: &[Step], intents: &mut Vec<Intent>) -> bool {
     let has_model = *app.model().state() == ModelState::Installed;
     let builder = UiBuilder::new()
         .scope_id(Id::unique("summaries"))
@@ -24,11 +25,10 @@ pub fn show(ui: &mut Ui, rect: Rect, app: &App, intents: &mut Vec<Intent>) -> bo
             phase_banner::show(ui, banner);
         }
         let height = ui.available_height() - PADDING.sum().y;
-        let list = scroll::area(ui).show(ui, |ui| {
+        scroll::show(ui, steps, |ui| {
             let padding = Frame::new().inner_margin(PADDING);
             padding.show(ui, |ui| list(ui, height, app, intents)).inner
-        });
-        list.inner
+        })
     });
     shown.inner
 }

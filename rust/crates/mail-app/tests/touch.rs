@@ -1,72 +1,12 @@
-//! Fingers on a phone.
+//! Fingers on a phone that tap and push. Those that rest are in `holding`.
 
 mod support;
 
 use egui::accesskit::Role;
-use egui::{Event, Pos2, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
+use egui::{Event, TouchPhase, pos2, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use support::finger::*;
 use support::*;
-
-const SUBJECT: &str = "Oferta na nową stronę";
-
-fn phone() -> (Window, Outside) {
-    setup(PHONE)
-        .configure(|builder| builder.with_step_dt(1.0 / 60.0).with_max_steps(300))
-        .open()
-}
-
-/// The events that winit makes of a touch.
-fn events(phase: TouchPhase, pos: Pos2) -> Vec<Event> {
-    let mut events = vec![Event::Touch {
-        device_id: TouchDeviceId(1),
-        id: TouchId(1),
-        phase,
-        pos,
-        force: None,
-    }];
-    match phase {
-        TouchPhase::Start => events.extend([Event::PointerMoved(pos), button(pos, true)]),
-        TouchPhase::Move => events.push(Event::PointerMoved(pos)),
-        TouchPhase::End => events.extend([button(pos, false), Event::PointerGone]),
-        TouchPhase::Cancel => events.push(Event::PointerGone),
-    }
-    events
-}
-
-fn button(pos: Pos2, pressed: bool) -> Event {
-    Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    }
-}
-
-/// One frame.
-fn touch(window: &mut Window, phase: TouchPhase, pos: Pos2) {
-    window.input_mut().events.extend(events(phase, pos));
-    window.step();
-}
-
-fn tap(window: &mut Window, at: Pos2) {
-    touch(window, TouchPhase::Start, at);
-    window.run_steps(3);
-    touch(window, TouchPhase::End, at);
-}
-
-/// Draws a finger up by this many points, in twelve frames.
-fn swipe(window: &mut Window, from: Pos2, up: f32) {
-    touch(window, TouchPhase::Start, from);
-    for step in 1..=12u8 {
-        let to = from - vec2(0.0, up * f32::from(step) / 12.0);
-        touch(window, TouchPhase::Move, to);
-    }
-    touch(window, TouchPhase::End, from - vec2(0.0, up));
-}
-
-fn is_open(window: &Window) -> bool {
-    window.query_by_label("Close").is_some()
-}
 
 #[test]
 fn even_the_first_drag_scrolls_and_opens_nothing() {
@@ -112,19 +52,93 @@ fn a_tap_on_a_moving_list_only_stops_it() {
     tap(&mut window, at);
     window.run();
     assert!(is_open(&window), "the next one opens");
+    press(&mut window, "Close");
+
+    // The keyboard and a screen reader stop nothing
+    swipe(&mut window, pos2(200.0, 700.0), 300.0);
+    window.run_steps(2);
+    let at = window.get_by_label(&in_the_middle(&window)).rect().center();
+    tap(&mut window, at);
+    window.run();
+    assert!(!is_open(&window));
+    window
+        .get_by_label(&in_the_middle(&window))
+        .click_accesskit();
+    window.run();
+    assert!(is_open(&window));
 }
 
-/// Where some line of the list is, which tells how far it is scrolled.
-fn list_place(window: &Window) -> (String, f32) {
-    let first = &list(window)[3];
-    let first = first.trim_start_matches("# ").to_owned();
-    let top = window.get_by_label(&first).rect().top();
-    (first, top)
+#[test]
+fn a_tap_opens_a_mail_as_soon_as_the_list_looks_still() {
+    let sharp = |builder: Builder| builder.with_pixels_per_point(3.0);
+    for up in [150.0, 300.0, 500.0] {
+        let (mut window, _) = phone_with(sharp);
+        swipe(&mut window, pos2(200.0, 700.0), up);
+        let mut frames = 0;
+        while drift(&mut window) >= 0.5 {
+            frames += 1;
+        }
+        assert!(frames < 130, "about two seconds: {frames}");
+
+        let mail = in_the_middle(&window);
+        let at = window.get_by_label(&mail).rect().center();
+        tap(&mut window, at);
+        window.run();
+        let subject = window.get_by(|node| node.level() == Some(1));
+        let subject = name(&subject.accesskit_node());
+        assert!(mail.contains(&subject), "{mail} was tapped, not {subject}");
+        window.get_by_label("Close");
+    }
+}
+
+/// How far the list moves up in the next frame.
+fn drift(window: &mut Window) -> f32 {
+    let line = in_the_middle(window);
+    let top = |window: &Window| window.get_by_label(&line).rect().top();
+    let before = top(window);
+    window.step();
+    before - top(window)
+}
+
+/// On a computer the wheel and the button belong to different fingers.
+#[test]
+fn a_click_counts_while_the_list_springs_back() {
+    use egui::{MouseWheelSource, MouseWheelUnit};
+    let (mut window, _) = phone();
+    let wheel = |window: &mut Window, points: f32, phase, source| {
+        window.input_mut().events.push(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -points),
+            phase,
+            source,
+            modifiers: egui::Modifiers::NONE,
+        });
+        window.step();
+    };
+    window.hover_at(pos2(200.0, 400.0));
+    window.step();
+    scroll(&mut window, 10_000.0);
+    window.run();
+    let end = list_place(&window);
+    let momentum = MouseWheelSource::Momentum;
+    wheel(&mut window, 0.0, TouchPhase::Start, momentum);
+    for _ in 0..3 {
+        wheel(&mut window, 40.0, TouchPhase::Move, momentum);
+    }
+    window.run_steps(2);
+    assert_ne!(list_place(&window), end, "it bounces");
+
+    let at = line(&window, "Faktura VAT nr FT/0097").rect().center();
+    window.hover_at(at);
+    window.drag_at(at);
+    window.drop_at(at);
+    window.run();
+    assert!(is_open(&window));
 }
 
 #[test]
 fn a_list_that_was_left_moving_stands_still_when_it_is_back() {
-    let (mut window, _) = phone();
+    let (mut window, outside) = phone();
     swipe(&mut window, pos2(200.0, 700.0), 300.0);
     let tab = |window: &Window, name| {
         let tab = window.get_by_role_and_label(Role::Tab, name);
@@ -139,6 +153,49 @@ fn a_list_that_was_left_moving_stands_still_when_it_is_back() {
     let place = list_place(&window);
     window.run();
     assert_eq!(list_place(&window), place);
+
+    // The same with the summaries
+    finish_summaries(&mut window, &outside, Ok("Zdanie numer jeden."));
+    let top = |window: &Window| window.get_by_label_contains("● Aktywny").rect().top();
+    swipe(&mut window, pos2(200.0, 700.0), 200.0);
+    let inbox = tab(&window, "Inbox");
+    tap(&mut window, inbox);
+    window.run();
+    let summary = tab(&window, "Summary");
+    tap(&mut window, summary);
+    window.step();
+    let place = top(&window);
+    window.run();
+    assert_eq!(top(&window), place);
+}
+
+/// The summaries stop as the list of mail does, and press nothing meanwhile.
+#[test]
+fn a_tap_on_moving_summaries_only_stops_them() {
+    use mail_app_core::Effect;
+    let (mut window, outside) = phone();
+    finish_summaries(&mut window, &outside, Err("Brak pamięci"));
+    let retry = |window: &Window| {
+        let buttons = window.query_all_by_label("Retry").map(|it| it.rect());
+        let mut in_sight = buttons.filter(|it| (300.0..600.0).contains(&it.center().y));
+        in_sight.next().expect("a button in the middle").center()
+    };
+    swipe(&mut window, pos2(100.0, 700.0), 200.0);
+    window.run_steps(6);
+    let at = retry(&window);
+    tap(&mut window, at);
+    let stopped = retry(&window);
+    window.run();
+    assert_eq!(retry(&window), stopped);
+    assert_eq!(outside.take_effects(), []);
+
+    tap(&mut window, stopped);
+    window.run_steps(3);
+    let effects = outside.take_effects();
+    assert!(
+        matches!(effects[..], [Effect::Summarize { .. }]),
+        "{effects:?}"
+    );
 }
 
 /// A browser tells of a press first and only then that it was a touch, and it
@@ -221,6 +278,29 @@ fn the_edge_of_the_list_is_no_scroll_bar_for_a_finger() {
     tap(&mut window, close);
     window.run();
     assert_eq!(list_place(&window), before);
+}
+
+/// A computer can have a touch screen and a mouse.
+#[test]
+fn the_mouse_keeps_the_scroll_bar_after_a_touch() {
+    let (mut window, _) = setup(DESKTOP)
+        .configure(|builder| builder.with_step_dt(1.0 / 60.0).with_max_steps(300))
+        .open();
+    // Beside the list, where nothing happens
+    tap(&mut window, pos2(800.0, 400.0));
+    window.run();
+    let before = list_place(&window);
+    let bar = window.get_by_role(Role::ScrollBar).rect();
+    let at = pos2(bar.center().x, bar.top() + 20.0);
+    window.hover_at(at);
+    window.drag_at(at);
+    for step in 1..=10u8 {
+        window.hover_at(at + vec2(0.0, 15.0 * f32::from(step)));
+    }
+    window.drop_at(at + vec2(0.0, 150.0));
+    window.run();
+    assert_ne!(list_place(&window), before);
+    assert!(!is_open(&window));
 }
 
 #[test]

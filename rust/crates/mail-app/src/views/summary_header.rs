@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, can_refresh: bool, intents: &mut Vec<Intent>) {
     press::name(ui, &response, Role::Button, "Refresh");
     Icon::Refresh.paint(ui.painter(), icon.center(), REFRESH, ACCENT);
     press::ring_around(ui, &response, icon, 4.0);
-    if response.clicked() {
+    if press::is_pressed(ui, &response) {
         intents.push(Intent::RestartSummaries);
     }
 }

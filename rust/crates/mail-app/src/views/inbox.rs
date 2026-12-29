@@ -1,5 +1,6 @@
 //! The Inbox tab: all mail by day.
 
+use super::keys::Step;
 use super::mail_list::MailList;
 use super::{all_mail_bar, inbox_header};
 use egui::{Rect, Ui};
@@ -12,6 +13,7 @@ pub fn show(
     list: &mut MailList,
     inbox: &Inbox,
     thread: ThreadView<'_>,
+    steps: &[Step],
     intents: &mut Vec<Intent>,
 ) {
     let (header, rest) = rect.split_top_bottom_at_y(rect.top() + inbox_header::HEIGHT);
@@ -22,5 +24,5 @@ pub fn show(
         ThreadView::Open(thread) => Some(thread.id),
         _ => None,
     };
-    list.show(ui, rest, inbox, open, intents);
+    list.show(ui, rest, inbox, open, steps, intents);
 }

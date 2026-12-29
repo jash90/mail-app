@@ -124,6 +124,23 @@ pub fn apply(ctx: &egui::Context) {
 }
 
 /// Inter for text, then the fonts of egui for what it lacks, such as emoji.
+///
+/// `Inter.ttf` is `InterVariable.ttf` of Inter 4.1, from its releases on GitHub,
+/// with one optical size, the weights in use and the characters below. This
+/// makes it again, byte for byte, with fontTools:
+///
+/// ```text
+/// fonttools varLib.instancer InterVariable.ttf opsz=14 wght=300:700 \
+///   --no-recalc-timestamp -o instance.ttf
+/// pyftsubset instance.ttf --output-file=Inter.ttf --notdef-outline \
+///   --layout-features=kern,liga,calt,ccmp,mark,mkmk \
+///   --unicodes=U+0020-007E,U+00A0-024F,U+02B0-02FF,U+0300-036F,U+0370-03FF,\
+/// U+0400-045F,U+1E00-1EFF,U+2000-206F,U+20A0-20C0,U+2100-214F,U+2190-21FF,\
+/// U+2200-22FF,U+25A0-25FF,U+2713,U+2714,U+FB00-FB04
+/// ```
+///
+/// Without `--notdef-outline` a character that no font has would leave a gap
+/// instead of a box.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let mut add = |name: &str, data: FontData| fonts.font_data.insert(name.into(), Arc::new(data));
@@ -146,4 +163,33 @@ fn fonts() -> FontDefinitions {
     let icons = FontFamily::Name(ICONS.into());
     fonts.families.insert(icons, vec![ICONS.into()]);
     fonts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Context, RawInput};
+
+    /// The fonts of the app alone, as on a system whose fonts egui does not know.
+    #[test]
+    fn a_character_that_no_font_has_leaves_a_box() {
+        let ctx = Context::default();
+        apply(&ctx);
+        let mut widths = Vec::new();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            widths = ["日本語", "עברית", "ไทย", "Zażółć", "   "]
+                .map(|word| {
+                    let job = text(word, SM, NORMAL, Color32::WHITE);
+                    let galley = ui.painter().layout_job(job);
+                    (word, galley.mesh_bounds.width() / galley.size().x)
+                })
+                .into();
+        });
+        output.textures_delta.clear();
+        let (space, words) = widths.split_last().expect("widths");
+        assert!(space.1 <= 0.0, "{space:?}");
+        for (word, inked) in words {
+            assert!(*inked > 0.7, "{word}: {inked}");
+        }
+    }
 }
