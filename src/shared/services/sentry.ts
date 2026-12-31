@@ -1,3 +1,4 @@
+import { mirrorError } from './kateTelemetry';
 import * as Sentry from '@sentry/react-native';
 import { isRunningInExpoGo } from 'expo';
 
@@ -7,6 +8,7 @@ const navigationIntegration = Sentry.expoRouterIntegration({
 
 export function initSentry() {
   Sentry.init({
+    beforeSend: __DEV__ ? undefined : mirrorError,
     enabled: !__DEV__,
     dsn:
       process.env.EXPO_PUBLIC_SENTRY_DSN ??
