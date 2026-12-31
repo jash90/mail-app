@@ -53,7 +53,7 @@ export function mirrorError<T>(original: T): T {
         const file = filename?.split(/[?#]/)[0]?.split(/[/\\]/).pop();
         return {
           filename:
-            file && /^[\w.-]+\.(?:[cm]?[jt]sx?|bundle)$/.test(file)
+            file && /^[\w.-]+\.(?:[cm]?[jt]sx?|(?:js)?bundle)$/.test(file)
               ? file
               : 'app',
           function: fn && /^[\w.$ -]{1,90}$/.test(fn) ? fn : 'unknown',
@@ -69,7 +69,9 @@ export function mirrorError<T>(original: T): T {
           ' in ' +
           origin.filename +
           ' at line ' +
-          (origin.lineno ?? '?')
+          (origin.lineno ?? '?') +
+          ':' +
+          (origin.colno ?? origin.function)
         : safeType,
       release: report.release,
       environment: report.environment,

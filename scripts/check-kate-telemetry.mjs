@@ -13,7 +13,7 @@ for (const path of ['../src/shared/services/kateTelemetry.ts']) {
     const error = Object.freeze({
       user: { email: 'private' },
       exception: { values: [{ type: 'TypeError', value: 'private', stacktrace: {
-        frames: [{ filename: '/private/app.js?private', function: 'load', lineno: 42, vars: { private: true } }],
+        frames: [{ filename: '/private/main.jsbundle?private', function: 'load', lineno: 1, colno: 4213, vars: { private: true } }],
       } }] },
     });
     assert.equal(mirrorError(null), null);
@@ -21,8 +21,9 @@ for (const path of ['../src/shared/services/kateTelemetry.ts']) {
     assert.equal(mirrorError(error), error);
     assert.equal(sent.length, 1);
     assert.match(sent[0].url, /\/error$/);
-    assert.equal(sent[0].body.frames[0].filename, 'app.js');
-    assert.equal(sent[0].body.frames[0].lineno, 42);
+    assert.equal(sent[0].body.frames[0].filename, 'main.jsbundle');
+    assert.equal(sent[0].body.frames[0].lineno, 1);
+    assert.match(sent[0].body.message, /main\.jsbundle at line 1:4213/);
     if (mirrorEvent) {
       for (const event of ['$snapshot', '$identify', '$set', '$exception']) mirrorEvent({ event });
       assert.equal(sent.length, 1);
