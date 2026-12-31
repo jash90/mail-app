@@ -1,3 +1,7 @@
+jest.mock('@/src/shared/services/kateTelemetry', () => ({
+  mirrorEvent: jest.fn(),
+}));
+import { mirrorEvent } from '@/src/shared/services/kateTelemetry';
 // Mock posthog at the module level — must be before analytics import
 jest.mock('@/src/shared/services/posthog', () => ({
   posthog: {
@@ -127,4 +131,9 @@ describe('analytics', () => {
       expect(mockScreen).toHaveBeenCalledWith('InboxScreen');
     });
   });
+});
+
+it('leaves mirroring to before_send when PostHog is present', () => {
+  analytics.emailSent();
+  expect(mirrorEvent).not.toHaveBeenCalled();
 });

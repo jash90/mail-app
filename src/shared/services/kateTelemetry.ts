@@ -109,6 +109,7 @@ export function mirrorEvent<T>(original: T): T {
       'status',
       'success',
       'count',
+      'screen',
       'http_status',
       'duration_ms',
       'first_launch',
@@ -118,7 +119,12 @@ export function mirrorEvent<T>(original: T): T {
       'role',
       'variant',
     ]) {
-      const value = capture.properties?.[key];
+      const value =
+        key === 'count' && name === 'summary_requested'
+          ? capture.properties?.thread_count
+          : key === 'screen'
+            ? (capture.properties?.$screen_name ?? capture.properties?.screen)
+            : capture.properties?.[key];
       if (
         typeof value === 'boolean' ||
         typeof value === 'number' ||
