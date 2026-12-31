@@ -1,0 +1,39 @@
+name: TestFlight
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mail-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: node scripts/check-kate-telemetry.mjs
+      - run: npm install --global eas-cli@28.5.0
+      - name: Check production analytics configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -eo pipefail
+          if ! eas env:list production --format short | grep -E '^EXPO_PUBLIC_POSTHOG_API_KEY=.+' >/dev/null; then
+            echo "::error::Check Expo project access and EXPO_PUBLIC_POSTHOG_API_KEY in production."
+            exit 1
+          fi
+      - name: Build this revision and submit it to TestFlight
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform ios --profile production --auto-submit --non-interactive --wait
