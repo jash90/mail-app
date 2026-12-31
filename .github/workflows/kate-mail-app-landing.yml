@@ -39,8 +39,8 @@ jobs:
           out="$RUNNER_TEMP/kate-release"
           mkdir -p "$out/web"
           cd landing
-          bun install --ignore-scripts
-          bun run build
+          npm install --workspaces=false --include=optional --no-package-lock --ignore-scripts --no-audit
+          npm run build --workspaces=false
           test -s dist/index.html
           cp -R dist "$out/web/dist"
           cp "$GITHUB_WORKSPACE/.github/kate/mail-app-landing/nginx.conf" "$out/web/"
